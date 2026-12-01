@@ -318,6 +318,68 @@ try {
   });
   equal(bogusLog.status, 400, 'unknown log actions are rejected');
 
+  console.log('\nencrypted & decrypted file history');
+
+  const noAuthHistory = await call('/api/history');
+  equal(noAuthHistory.status, 401, 'history requires a signed-in account');
+
+  const history = await call('/api/history', { cookie });
+  equal(history.status, 200, 'history endpoint is available');
+  ok(Array.isArray(history.payload.history), 'history returns a list');
+  ok(history.payload.counts?.encrypted >= 2, 'each upload is recorded as an encrypted file');
+  equal(history.payload.counts?.decrypted, 0, 'nothing is marked decrypted before a decryption happens');
+  ok(
+    history.payload.history.every((entry) => entry.action === 'encrypted'),
+    'uploaded files appear as encrypted entries',
+  );
+  ok(
+    history.payload.history.every((entry) => !('key' in entry) && !('secret' in entry)),
+    'history entries never expose a key',
+  );
+
+  const listedFiles = await call('/api/files', { cookie });
+  const historyFileId = listedFiles.payload.files?.[0]?.id;
+  ok(Boolean(historyFileId), 'a stored file is available for the history test');
+
+  const decryptedEntry = await call('/api/history', {
+    method: 'POST',
+    cookie,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'decrypted', fileId: historyFileId }),
+  });
+  equal(decryptedEntry.status, 201, 'a decryption is recorded in history');
+  equal(decryptedEntry.payload.entry?.action, 'decrypted', 'the decrypted action is preserved');
+  equal(decryptedEntry.payload.entry?.fileId, historyFileId, 'the history entry points at the file');
+
+  const afterDecrypt = await call('/api/history', { cookie });
+  equal(afterDecrypt.payload.counts?.decrypted, 1, 'the decrypted counter increments');
+  equal(afterDecrypt.payload.history?.[0]?.action, 'decrypted', 'newest history entry comes first');
+  ok(
+    !JSON.stringify(afterDecrypt.payload).includes(fileKey),
+    'history never contains the file key',
+  );
+
+  const badHistoryAction = await call('/api/history', {
+    method: 'POST',
+    cookie,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'hacked', fileId: historyFileId }),
+  });
+  equal(badHistoryAction.status, 400, 'unknown history actions are rejected');
+
+  const unknownFile = await call('/api/history', {
+    method: 'POST',
+    cookie,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'decrypted', fileId: 'does-not-exist' }),
+  });
+  equal(unknownFile.status, 404, 'history rejects files that are not in the vault');
+
+  const cleared = await call('/api/history', { method: 'DELETE', cookie });
+  equal(cleared.status, 200, 'history can be cleared');
+  const afterClear = await call('/api/history', { cookie });
+  equal(afterClear.payload.history?.length, 0, 'cleared history is empty');
+
   console.log('\ndeletion and logout');
 
   const deleted = await call(`/api/files/${fileId}`, { method: 'DELETE', cookie });
