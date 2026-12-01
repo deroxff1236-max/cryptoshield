@@ -4,6 +4,8 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm install
 COPY . .
+# Local runtime data (accounts, vault blobs) must never be baked into the image.
+RUN rm -rf /app/data /app/.git
 # The build needs dev dependencies; they are removed before the copy below.
 RUN npm run build && npm prune --omit=dev
 FROM node:26-alpine
