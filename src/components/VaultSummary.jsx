@@ -57,8 +57,8 @@ export default function VaultSummary({ onNavigate }) {
   const cards = [
     { label: 'Encrypted files', value: stats ? stats.files : '—', icon: 'folder' },
     { label: 'Ciphertext stored', value: stats ? formatBytes(stats.cipherBytes) : '—', icon: 'layers' },
-    { label: 'Uploads logged', value: stats ? stats.uploads : '—', icon: 'upload' },
-    { label: 'Decryptions', value: stats ? stats.decryptions : '—', icon: 'unlock' },
+    { label: 'Files encrypted', value: stats ? (stats.encryptedFiles ?? stats.uploads) : '—', icon: 'upload' },
+    { label: 'Files decrypted', value: stats ? (stats.decryptedFiles ?? stats.decryptions) : '—', icon: 'unlock' },
   ];
 
   return (
@@ -71,13 +71,13 @@ export default function VaultSummary({ onNavigate }) {
           </p>
         </div>
         <div className="vault-summary-actions">
-          <button type="button" className="btn btn--primary btn--sm" onClick={() => onNavigate('vault')}>
+          <button type="button" className="btn btn--primary btn--sm" onClick={() => onNavigate('encrypt-file')}>
             <Icon name="folder" size={16} />
-            Open vault
+            Encrypt a file
           </button>
-          <button type="button" className="btn btn--ghost btn--sm" onClick={() => onNavigate('logs')}>
+          <button type="button" className="btn btn--ghost btn--sm" onClick={() => onNavigate('history')}>
             <Icon name="list" size={16} />
-            Logs
+            History
           </button>
         </div>
       </div>

@@ -1,4 +1,4 @@
-import { NAV_GROUPS } from '../nav.js';
+import { NAV_GROUPS, PROTECTED_VIEWS } from '../nav.js';
 import Icon from './Icon.jsx';
 import { useAuth } from '../lib/auth.jsx';
 
@@ -45,7 +45,7 @@ export default function Sidebar({ view, open, onNavigate, onClose }) {
               <ul className="sidebar-list">
                 {group.items.map((item) => {
                   const active = view === item.id;
-                  const locked = !user && (item.id === 'vault' || item.id === 'logs');
+                  const locked = !user && PROTECTED_VIEWS.includes(item.id);
                   return (
                     <li key={item.id}>
                       <a
