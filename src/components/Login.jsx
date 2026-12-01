@@ -24,7 +24,7 @@ export default function Login({ onNavigate }) {
         await login({ email: form.email, password: form.password });
       }
       setForm({ name: '', email: '', password: '' });
-      onNavigate?.('vault');
+      onNavigate?.('encrypt-file');
     } catch (err) {
       setError(err.message || 'Something went wrong. Please try again.');
     } finally {
@@ -51,9 +51,9 @@ export default function Login({ onNavigate }) {
           Welcome back, {user.name}. Your vault is unlocked for this session on this device.
         </p>
         <div className="auth-actions">
-          <button type="button" className="btn btn--primary" onClick={() => onNavigate?.('vault')}>
+          <button type="button" className="btn btn--primary" onClick={() => onNavigate?.('encrypt-file')}>
             <Icon name="folder" size={16} />
-            Open secure vault
+            Encrypt a file
           </button>
           <button type="button" className="btn btn--ghost" onClick={() => onNavigate?.('logs')}>
             <Icon name="list" size={16} />
