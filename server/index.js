@@ -1,13 +1,16 @@
 /**
- * Minimal production server: serves the built Vite client from dist/ and
- * exposes a health endpoint. No user message, key or ciphertext ever reaches
- * this process - all cryptography runs in the browser.
+ * Production server: serves the built Vite client from dist/ and the
+ * CryptoShield API (accounts, encrypted file vault, audit logs).
+ *
+ * Plaintext files and file keys never reach this process - the browser
+ * encrypts with AES-256-GCM before upload and decrypts after download.
  */
 import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { handleApi, HttpError } from './api.js';
 
 const ROOT = resolve(fileURLToPath(new URL('../dist', import.meta.url)));
 const PORT = Number(process.env.PORT) || 3000;
@@ -41,7 +44,8 @@ const SECURITY_HEADERS = {
     "default-src 'self'",
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data:",
+    "img-src 'self' data: blob:",
+    "media-src 'self' blob:",
     "font-src 'self' data:",
     "connect-src 'self'",
     "object-src 'none'",
@@ -80,13 +84,9 @@ const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
     const pathname = decodeURIComponent(url.pathname);
 
-    if (pathname === '/api/health') {
-      sendJson(res, 200, {
-        status: 'ok',
-        service: 'cryptoshield',
-        processing: 'client-side only',
-        time: new Date().toISOString(),
-      });
+    if (pathname === '/api' || pathname.startsWith('/api/')) {
+      const handled = await handleApi(req, res, url);
+      if (!handled) sendJson(res, 404, { error: 'Unknown API endpoint.' });
       return;
     }
 
@@ -117,7 +117,13 @@ const server = createServer(async (req, res) => {
     } catch {
       await sendFile(res, join(ROOT, 'index.html'));
     }
-  } catch {
+  } catch (error) {
+    if (error instanceof HttpError) {
+      if (!res.headersSent) sendJson(res, error.status, { error: error.message });
+      else res.end();
+      return;
+    }
+    console.error('Request failed:', error?.message ?? error);
     if (!res.headersSent) sendJson(res, 500, { error: 'Internal server error' });
     else res.end();
   }
