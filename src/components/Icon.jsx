@@ -161,6 +161,15 @@ const ICONS = {
       <path d="M5 9v11h14V9M10 13h4" />
     </>
   ),
+  qr: (
+    <>
+      <rect x="3" y="3" width="7" height="7" rx="1" />
+      <rect x="14" y="3" width="7" height="7" rx="1" />
+      <rect x="3" y="14" width="7" height="7" rx="1" />
+      <path d="M14 14h3v3h-3zM20 14v.01M14 20v.01M20 20v.01" />
+    </>
+  ),
+  cloud: <path d="M7 18a4 4 0 010-8 5.5 5.5 0 0110.6-1.5A3.8 3.8 0 0118 18H7z" />,
 };
 
 export default function Icon({ name, size = 20, className = '' }) {
