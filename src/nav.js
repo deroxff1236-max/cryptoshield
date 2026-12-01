@@ -3,10 +3,17 @@ export const NAV_GROUPS = [
     title: 'Workspace',
     items: [
       { id: 'dashboard', label: 'Dashboard', icon: 'shield' },
-      { id: 'vault', label: 'Secure Vault', icon: 'folder' },
-      { id: 'encrypt', label: 'Encrypt', icon: 'lock' },
-      { id: 'decrypt', label: 'Decrypt', icon: 'unlock' },
+      { id: 'encrypt', label: 'Encrypt Message', icon: 'lock' },
+      { id: 'decrypt', label: 'Decrypt Message', icon: 'unlock' },
       { id: 'visualizer', label: 'Visualizer', icon: 'spark' },
+    ],
+  },
+  {
+    title: 'Cloud Vault',
+    items: [
+      { id: 'encrypt-file', label: 'Encrypt File', icon: 'upload' },
+      { id: 'decrypt-file', label: 'Decrypt File', icon: 'download' },
+      { id: 'history', label: 'History', icon: 'list' },
     ],
   },
   {
@@ -34,4 +41,4 @@ export const NAV_ITEMS = NAV_GROUPS.flatMap((group) => group.items);
 export const VIEW_IDS = [...NAV_ITEMS.map((item) => item.id), 'login'];
 
 /** Views that need a signed-in account. */
-export const PROTECTED_VIEWS = ['vault', 'logs'];
+export const PROTECTED_VIEWS = ['encrypt-file', 'decrypt-file', 'history', 'logs'];

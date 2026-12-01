@@ -3,13 +3,15 @@ import Header from './components/Header.jsx';
 import Footer from './components/Footer.jsx';
 import Sidebar from './components/Sidebar.jsx';
 import Dashboard from './components/Dashboard.jsx';
-import Vault from './components/Vault.jsx';
 import VaultSummary from './components/VaultSummary.jsx';
 import Logs from './components/Logs.jsx';
 import Privacy from './components/Privacy.jsx';
 import Login from './components/Login.jsx';
 import EncryptPanel from './components/EncryptPanel.jsx';
 import DecryptPanel from './components/DecryptPanel.jsx';
+import EncryptFile from './components/EncryptFile.jsx';
+import DecryptFile from './components/DecryptFile.jsx';
+import History from './components/History.jsx';
 import Visualizer from './components/Visualizer.jsx';
 import Learn from './components/Learn.jsx';
 import Demo from './components/Demo.jsx';
@@ -124,7 +126,6 @@ function Shell() {
               />
             </>
           )}
-          {view === 'vault' && <Vault onNavigate={navigate} />}
           {view === 'login' && <Login onNavigate={navigate} />}
           {view === 'logs' && <Logs onNavigate={navigate} />}
           {view === 'privacy' && <Privacy onNavigate={navigate} />}
@@ -134,6 +135,9 @@ function Shell() {
           {view === 'decrypt' && (
             <DecryptPanel preset={preset} onActivity={recordActivity} onNavigate={navigate} />
           )}
+          {view === 'encrypt-file' && <EncryptFile onNavigate={navigate} />}
+          {view === 'decrypt-file' && <DecryptFile onNavigate={navigate} />}
+          {view === 'history' && <History onNavigate={navigate} />}
           {view === 'visualizer' && <Visualizer />}
           {view === 'learn' && <Learn />}
           {view === 'demo' && <Demo onNavigate={navigate} />}

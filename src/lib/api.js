@@ -88,6 +88,15 @@ export const api = {
   deleteFile(id) {
     return request(`/api/files/${id}`, { method: 'DELETE' });
   },
+  history() {
+    return request('/api/history');
+  },
+  addHistory(payload) {
+    return request('/api/history', { method: 'POST', body: JSON.stringify(payload) });
+  },
+  clearHistory() {
+    return request('/api/history', { method: 'DELETE' });
+  },
   logs() {
     return request('/api/logs');
   },

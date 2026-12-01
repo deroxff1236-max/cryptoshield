@@ -196,6 +196,20 @@ function publicFile(file) {
   };
 }
 
+function publicHistory(entry) {
+  return {
+    id: entry.id,
+    action: entry.action,
+    fileId: entry.fileId,
+    fileName: entry.fileName,
+    kind: entry.kind,
+    size: entry.size,
+    cipherSize: entry.cipherSize,
+    keyMode: entry.keyMode,
+    createdAt: entry.createdAt,
+  };
+}
+
 /* --------------------------------------------------------------- routes -- */
 
 const loginAttempts = new Map();
@@ -334,6 +348,16 @@ async function handleUpload(req, res) {
 
   store.saveBlob(user.id, record.id, body);
   store.addFile(record);
+  store.addHistory({
+    userId: user.id,
+    action: 'encrypted',
+    fileId: record.id,
+    fileName: record.name,
+    kind: record.kind,
+    size: record.size,
+    cipherSize: record.cipherSize,
+    keyMode: record.keyMode,
+  });
   logFor(user, 'upload', `${name} · ${body.length} bytes ciphertext`, req);
   sendJson(res, 201, { file: publicFile(record) });
 }
@@ -403,8 +427,51 @@ function handleStats(req, res) {
       downloads: store.countLogs(user.id, 'download'),
       decryptions: store.countLogs(user.id, 'decrypt'),
       logins: store.countLogs(user.id, 'login'),
+      encryptedFiles: store.countHistory(user.id, 'encrypted'),
+      decryptedFiles: store.countHistory(user.id, 'decrypted'),
     },
   });
+}
+
+function handleHistory(req, res) {
+  const user = requireUser(req);
+  sendJson(res, 200, {
+    history: store.listHistory(user.id).map(publicHistory),
+    counts: {
+      encrypted: store.countHistory(user.id, 'encrypted'),
+      decrypted: store.countHistory(user.id, 'decrypted'),
+    },
+  });
+}
+
+async function handleHistoryAdd(req, res) {
+  const user = requireUser(req);
+  const body = await readJson(req);
+  const action = String(body.action || 'decrypted');
+  if (!['encrypted', 'decrypted'].includes(action)) {
+    throw new HttpError(400, 'Unknown history action.');
+  }
+  const file = store.findFile(String(body.fileId || ''), user.id);
+  if (!file) throw new HttpError(404, 'File not found in your vault.');
+
+  const entry = store.addHistory({
+    userId: user.id,
+    action,
+    fileId: file.id,
+    fileName: file.name,
+    kind: file.kind,
+    size: file.size,
+    cipherSize: file.cipherSize,
+    keyMode: file.keyMode,
+  });
+  if (action === 'decrypted') logFor(user, 'decrypt', file.name, req);
+  sendJson(res, 201, { entry: publicHistory(entry) });
+}
+
+function handleHistoryClear(req, res) {
+  const user = requireUser(req);
+  const removed = store.clearHistory(user.id);
+  sendJson(res, 200, { ok: true, removed });
 }
 
 async function handleFeedback(req, res) {
@@ -481,6 +548,18 @@ export async function handleApi(req, res, url) {
   }
   if (path === '/api/stats' && method === 'GET') {
     handleStats(req, res);
+    return true;
+  }
+  if (path === '/api/history' && method === 'GET') {
+    handleHistory(req, res);
+    return true;
+  }
+  if (path === '/api/history' && method === 'POST') {
+    await handleHistoryAdd(req, res);
+    return true;
+  }
+  if (path === '/api/history' && method === 'DELETE') {
+    handleHistoryClear(req, res);
     return true;
   }
   if (path === '/api/feedback' && method === 'POST') {
