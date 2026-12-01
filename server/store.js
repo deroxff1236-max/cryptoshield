@@ -27,6 +27,7 @@ const emptyState = () => ({
   sessions: [],
   files: [],
   logs: [],
+  history: [],
   feedback: [],
 });
 
@@ -213,6 +214,54 @@ export function listLogs(userId, limit = 100) {
 export function countLogs(userId, action) {
   ensureLoaded();
   return state.logs.filter((log) => log.userId === userId && log.action === action).length;
+}
+
+/* -------------------------------------------------------------- history -- */
+
+/**
+ * History of encrypted and decrypted files. Only file metadata is stored —
+ * never a key, a passphrase or any plaintext.
+ */
+export function addHistory({ userId, action, fileId, fileName, kind, size, cipherSize, keyMode }) {
+  ensureLoaded();
+  const entry = {
+    id: randomUUID(),
+    userId,
+    action: action === 'decrypted' ? 'decrypted' : 'encrypted',
+    fileId: fileId ?? null,
+    fileName: String(fileName || '').slice(0, 200),
+    kind: String(kind || 'other').slice(0, 20),
+    size: Number(size) || 0,
+    cipherSize: Number(cipherSize) || 0,
+    keyMode: keyMode === 'passphrase' ? 'passphrase' : 'key',
+    createdAt: new Date().toISOString(),
+  };
+  state.history.push(entry);
+  if (state.history.length > 5000) state.history = state.history.slice(-5000);
+  persist();
+  return entry;
+}
+
+export function listHistory(userId, limit = 300) {
+  ensureLoaded();
+  return state.history
+    .filter((entry) => entry.userId === userId)
+    .slice(-limit)
+    .reverse();
+}
+
+export function countHistory(userId, action) {
+  ensureLoaded();
+  return state.history.filter((entry) => entry.userId === userId && entry.action === action).length;
+}
+
+export function clearHistory(userId) {
+  ensureLoaded();
+  const before = state.history.length;
+  state.history = state.history.filter((entry) => entry.userId !== userId);
+  const removed = before - state.history.length;
+  if (removed > 0) persist();
+  return removed;
 }
 
 /* ------------------------------------------------------------- feedback -- */
