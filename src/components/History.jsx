@@ -3,6 +3,8 @@ import Icon from './Icon.jsx';
 import { useAuth } from '../lib/auth.jsx';
 import { api } from '../lib/api.js';
 import { KIND_LABELS, formatBytes } from '../lib/filecrypto.js';
+import CloudHistory from './CloudHistory.jsx';
+import { clearHistory, deleteHistoryEntry, fetchHistory } from '../lib/cloud.js';
 
 const DATE_FORMAT = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' });
 
@@ -17,13 +19,17 @@ function when(iso) {
 }
 
 export default function History({ onNavigate }) {
-  const { user, ready } = useAuth();
+  const { user, ready, isSupabase } = useAuth();
   const [entries, setEntries] = useState([]);
   const [counts, setCounts] = useState({ encrypted: 0, decrypted: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState('all');
   const [clearing, setClearing] = useState(false);
+  const [cloud, setCloud] = useState([]);
+  const [cloudLoading, setCloudLoading] = useState(false);
+  const [cloudError, setCloudError] = useState('');
+  const [cloudBusy, setCloudBusy] = useState(null);
 
   const load = useCallback(async () => {
     setError('');
@@ -59,6 +65,51 @@ export default function History({ onNavigate }) {
       setError(err.message || 'Could not clear your history.');
     } finally {
       setClearing(false);
+    }
+  }
+
+  // Cloud history: metadata rows stored in Supabase under row-level security.
+  const loadCloud = useCallback(async () => {
+    if (!isSupabase || !user?.id) return;
+    setCloudLoading(true);
+    setCloudError('');
+    try {
+      setCloud(await fetchHistory(user.id));
+    } catch (err) {
+      setCloudError(err.message || 'Could not load your cloud history.');
+    } finally {
+      setCloudLoading(false);
+    }
+  }, [isSupabase, user]);
+
+  useEffect(() => {
+    if (ready && user && isSupabase) loadCloud();
+  }, [ready, user, isSupabase, loadCloud]);
+
+  async function handleCloudDelete(id) {
+    setCloudBusy(id);
+    setCloudError('');
+    try {
+      await deleteHistoryEntry(id);
+      setCloud((prev) => prev.filter((entry) => entry.id !== id));
+    } catch (err) {
+      setCloudError(err.message || 'Could not delete that record.');
+    } finally {
+      setCloudBusy(null);
+    }
+  }
+
+  async function handleCloudClear() {
+    if (!user?.id) return;
+    setCloudBusy('all');
+    setCloudError('');
+    try {
+      await clearHistory(user.id);
+      setCloud([]);
+    } catch (err) {
+      setCloudError(err.message || 'Could not clear your cloud history.');
+    } finally {
+      setCloudBusy(null);
     }
   }
 
@@ -182,6 +233,39 @@ export default function History({ onNavigate }) {
           </ul>
         </section>
       )}
+
+      <section className="cloud-panel">
+        <div className="cloud-head">
+          <div>
+            <h2 className="card-title">Cloud encryption history</h2>
+            <p className="cloud-sub">
+              Operations saved to your account: algorithm, operation type and optional ciphertext only. Your
+              messages, PASS KEY and password are never stored.
+            </p>
+          </div>
+          {isSupabase && (
+            <div className="cloud-actions">
+              <button type="button" className="btn btn--ghost btn--sm" onClick={loadCloud} disabled={cloudLoading}>
+                <Icon name="refresh" size={16} />
+                Refresh
+              </button>
+            </div>
+          )}
+        </div>
+        <CloudHistory
+          entries={cloud}
+          loading={cloudLoading}
+          error={cloudError}
+          busyId={cloudBusy}
+          onDelete={isSupabase ? handleCloudDelete : undefined}
+          onClear={isSupabase ? handleCloudClear : undefined}
+          emptyText={
+            isSupabase
+              ? 'No cloud operations yet. Encrypt or decrypt a message while signed in to record one.'
+              : 'Cloud history needs a Supabase connection. Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in Settings → Environment variables, then run supabase/schema.sql.'
+          }
+        />
+      </section>
 
       <p className="vault-footnote">
         <Icon name="info" size={16} />
