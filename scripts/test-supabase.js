@@ -31,6 +31,12 @@ const authServer = read('server/supabaseAuth.js');
 const apiServer = read('server/api.js');
 const cloudClient = read('src/lib/cloud.js');
 
+/** Comments may describe the security posture; only executable code matters here. */
+const stripComments = (source) =>
+  source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+const authServerCode = stripComments(authServer);
+const cloudClientCode = stripComments(cloudClient);
+
 let passed = 0;
 const failures = [];
 
@@ -105,12 +111,12 @@ ok(/security definer/i.test(schema), 'the counter RPC runs as security definer')
 ok(!/create table[^;]*\b(password|pass_key|plaintext)\b/i.test(schema), 'no password, PASS KEY or plaintext column exists');
 
 console.log('\nSecret handling');
-ok(!/service_role/i.test(authServer), 'server Supabase helper never references service_role');
-ok(!/SERVICE_ROLE/i.test(authServer), 'server Supabase helper reads no service-role variable');
+ok(!/service_role/i.test(authServerCode), 'server Supabase helper never references service_role in code');
+ok(!/SERVICE_ROLE/.test(authServerCode), 'server Supabase helper reads no service-role variable');
 ok(/publishableKey/.test(authServer), 'server exposes only the publishable key');
 ok(/publishableKey/.test(apiServer) || /publicSupabaseConfig/.test(apiServer), '/api/config serves the public config');
-ok(!/service_role/i.test(cloudClient), 'client data layer never references service_role');
-ok(!/from\('encryption_history'\)[\s\S]{0,200}\bmessage\b/.test(cloudClient), 'no message column is written to history');
+ok(!/service_role/i.test(cloudClientCode), 'client data layer never references service_role in code');
+ok(!/from\('encryption_history'\)[\s\S]{0,200}\bmessage\b/.test(cloudClientCode), 'no message column is written to history');
 
 console.log(`\n${passed} passed, ${failures.length} failed`);
 if (failures.length) {
