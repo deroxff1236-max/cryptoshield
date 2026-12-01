@@ -241,9 +241,9 @@ try {
   equal(validatePassKey('Ünïcode-Kéy-2026'), '', 'non-ASCII characters are accepted in a PASS KEY');
 
   await expectRejects(
-    () => encryptFileBytes(plain, { passKey: 'tooShort' }),
+    () => encryptFileBytes(plain, { passKey: 'tooShrt' }),
     /PASS KEY/,
-    'encryption refuses a PASS KEY of 8 characters or fewer',
+    'encryption refuses a PASS KEY shorter than 8 characters',
   );
 
   const symbolKey = 'Gr33n-Neon_Shield!#2026';
