@@ -47,10 +47,10 @@ export default function Header({ theme, menuOpen, onToggleTheme, onToggleMenu, o
           {user ? (
             <div className="header-account">
               <a
-                href="#/vault"
+                href="#/account"
                 className="account-chip"
-                onClick={(event) => go(event, 'encrypt-file')}
-                title={`Signed in as ${user.email}`}
+                onClick={(event) => go(event, 'account')}
+                title={`Signed in as ${user.email} — open your dashboard`}
               >
                 <span className="avatar avatar--sm">{initials(user.name)}</span>
                 <span className="account-name">{user.name}</span>

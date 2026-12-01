@@ -1,7 +1,16 @@
 /**
  * Thin fetch wrapper for the CryptoShield API.
  * Cookies are sent automatically; errors carry the server's message.
+ * A Supabase access token, when present, is forwarded as a Bearer header so the
+ * server can verify the account for the encrypted file vault.
  */
+
+let accessToken = null;
+
+/** Sets (or clears) the Supabase access token used for API requests. */
+export function setAccessToken(token) {
+  accessToken = typeof token === 'string' && token ? token : null;
+}
 
 export class ApiError extends Error {
   constructor(status, message) {
@@ -19,6 +28,7 @@ async function request(path, options = {}) {
       ...(options.body && typeof options.body === 'string'
         ? { 'Content-Type': 'application/json' }
         : {}),
+      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
       ...(options.headers ?? {}),
     },
   });

@@ -5,6 +5,7 @@ export const NAV_GROUPS = [
       { id: 'dashboard', label: 'Dashboard', icon: 'shield' },
       { id: 'encrypt', label: 'Encrypt Message', icon: 'lock' },
       { id: 'decrypt', label: 'Decrypt Message', icon: 'unlock' },
+      { id: 'qr', label: 'QR Generator', icon: 'qr' },
       { id: 'visualizer', label: 'Visualizer', icon: 'spark' },
     ],
   },
@@ -28,6 +29,7 @@ export const NAV_GROUPS = [
   {
     title: 'Account',
     items: [
+      { id: 'account', label: 'My Dashboard', icon: 'user' },
       { id: 'logs', label: 'Activity Logs', icon: 'list' },
       { id: 'privacy', label: 'Privacy Policy', icon: 'policy' },
       { id: 'about', label: 'About', icon: 'code' },
@@ -38,7 +40,7 @@ export const NAV_GROUPS = [
 
 export const NAV_ITEMS = NAV_GROUPS.flatMap((group) => group.items);
 
-export const VIEW_IDS = [...NAV_ITEMS.map((item) => item.id), 'login'];
+export const VIEW_IDS = [...NAV_ITEMS.map((item) => item.id), 'login', 'reset-password'];
 
 /** Views that need a signed-in account. */
-export const PROTECTED_VIEWS = ['encrypt-file', 'decrypt-file', 'history', 'logs'];
+export const PROTECTED_VIEWS = ['account', 'encrypt-file', 'decrypt-file', 'history', 'logs'];

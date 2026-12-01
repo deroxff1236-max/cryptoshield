@@ -19,8 +19,13 @@ import Compare from './components/Compare.jsx';
 import Faq from './components/Faq.jsx';
 import About from './components/About.jsx';
 import Feedback from './components/Feedback.jsx';
-import { AuthProvider } from './lib/auth.jsx';
+import Account from './components/Account.jsx';
+import QrGenerator from './components/QrGenerator.jsx';
+import ResetPassword from './components/ResetPassword.jsx';
+import { AuthProvider, useAuth } from './lib/auth.jsx';
+import { recordEncryption } from './lib/cloud.js';
 import { VIEW_IDS } from './nav.js';
+import './cloud.css';
 import {
   addHistoryEntry,
   clearHistory,
@@ -38,6 +43,7 @@ function viewFromHash() {
 }
 
 function Shell() {
+  const { user, isSupabase, recovery } = useAuth();
   const [view, setView] = useState(viewFromHash);
   const [theme, setTheme] = useState(loadTheme);
   const [stats, setStats] = useState(loadStats);
@@ -68,22 +74,40 @@ function Shell() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
-  const recordActivity = useCallback(({ algorithm, mode, preview, length }) => {
-    setStats((prev) => {
-      const next = {
-        ...prev,
-        [mode === 'decrypted' ? 'decrypted' : 'encrypted']:
-          (prev[mode === 'decrypted' ? 'decrypted' : 'encrypted'] ?? 0) + 1,
-      };
-      saveStats(next);
-      return next;
-    });
-    setHistory((prev) => addHistoryEntry(prev, { algorithm, mode, preview, length }));
-  }, []);
+  const recordActivity = useCallback(
+    ({ algorithm, mode, preview, length }) => {
+      const decrypted = mode === 'decrypted';
+      setStats((prev) => {
+        const bucket = decrypted ? 'decrypted' : 'encrypted';
+        const next = { ...prev, [bucket]: (prev[bucket] ?? 0) + 1 };
+        saveStats(next);
+        return next;
+      });
+      setHistory((prev) => addHistoryEntry(prev, { algorithm, mode, preview, length }));
+
+      // Signed-in Supabase accounts also keep cloud history. Only metadata plus
+      // the AES ciphertext is sent — never the plaintext and never the PASS KEY.
+      if (isSupabase && user?.id) {
+        recordEncryption({
+          userId: user.id,
+          algorithm,
+          operationType: decrypted ? 'decrypt' : 'encrypt',
+          encryptedOutput: algorithm === 'aes' ? preview : null,
+        }).catch((error) => console.warn('[cloud] history not saved:', error.message));
+      }
+    },
+    [isSupabase, user],
+  );
 
   const handleClearHistory = useCallback(() => {
     setHistory(clearHistory());
   }, []);
+
+  // A password-recovery email lands back on this app with a recovery session;
+  // send the user straight to the set-a-new-password form.
+  useEffect(() => {
+    if (recovery && view !== 'reset-password') navigate('reset-password');
+  }, [recovery, view, navigate]);
 
   const handleSendToDecrypt = useCallback(
     (data) => {
@@ -127,6 +151,9 @@ function Shell() {
             </>
           )}
           {view === 'login' && <Login onNavigate={navigate} />}
+          {view === 'reset-password' && <ResetPassword onNavigate={navigate} />}
+          {view === 'account' && <Account onNavigate={navigate} />}
+          {view === 'qr' && <QrGenerator onNavigate={navigate} />}
           {view === 'logs' && <Logs onNavigate={navigate} />}
           {view === 'privacy' && <Privacy onNavigate={navigate} />}
           {view === 'encrypt' && (
