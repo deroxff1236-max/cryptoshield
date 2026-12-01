@@ -4,10 +4,19 @@
  */
 import { useMemo, useState } from 'react';
 import Icon from './Icon.jsx';
+import QrScanner from './QrScanner.jsx';
 import { useAuth } from '../lib/auth.jsx';
 import { recordEncryption } from '../lib/cloud.js';
+import { QR_PAYLOAD_MAX, packQrPayload } from '../lib/qrpayload.js';
 
 const MAX_LENGTH = 1200;
+
+const TAG_OPTIONS = [
+  { value: '', label: 'Plain text (no tag)' },
+  { value: 'caesar', label: 'Caesar ciphertext' },
+  { value: 'vigenere', label: 'Vigenère ciphertext' },
+  { value: 'aes', label: 'AES-256-GCM ciphertext' },
+];
 
 export default function QrGenerator({ onNavigate }) {
   const { user, isSupabase } = useAuth();
@@ -18,6 +27,9 @@ export default function QrGenerator({ onNavigate }) {
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [tab, setTab] = useState('generate');
+  const [tagAlgorithm, setTagAlgorithm] = useState('');
+  const [tagIv, setTagIv] = useState('');
 
   const remaining = useMemo(() => MAX_LENGTH - text.length, [text]);
 
@@ -36,19 +48,43 @@ export default function QrGenerator({ onNavigate }) {
       return;
     }
 
+    let payloadValue = value;
+    if (tagAlgorithm) {
+      try {
+        payloadValue = packQrPayload({
+          algorithm: tagAlgorithm,
+          ciphertext: value,
+          iv: tagIv.trim(),
+        });
+      } catch (err) {
+        setError(err?.message || 'Could not tag that payload for the scanner.');
+        return;
+      }
+    }
+    if (payloadValue.length > QR_PAYLOAD_MAX) {
+      setError(
+        `The encoded payload is ${payloadValue.length} characters. Keep it under ${QR_PAYLOAD_MAX} so the QR code stays scannable.`,
+      );
+      return;
+    }
+
     setError('');
     setBusy(true);
     try {
       // Loaded on demand so the QR library stays out of the main bundle.
       const QRCode = (await import('qrcode')).default;
-      const url = await QRCode.toDataURL(value, {
+      const url = await QRCode.toDataURL(payloadValue, {
         errorCorrectionLevel: 'M',
         margin: 2,
         width: 512,
         color: { dark: '#04121fff', light: '#ffffffff' },
       });
       setDataUrl(url);
-      setStatus('QR code generated in your browser. Nothing was uploaded.');
+      setStatus(
+        tagAlgorithm
+          ? 'Tagged QR code generated — the scanner detects the algorithm automatically.'
+          : 'QR code generated in your browser. Nothing was uploaded.',
+      );
 
       if (isSupabase && user?.id) {
         recordEncryption({
@@ -92,6 +128,8 @@ export default function QrGenerator({ onNavigate }) {
     setText('');
     setLabel('');
     setDataUrl('');
+    setTagAlgorithm('');
+    setTagIv('');
     setError('');
     setStatus('');
     setCopied(false);
@@ -105,8 +143,8 @@ export default function QrGenerator({ onNavigate }) {
             <p className="cloud-eyebrow">Tools · QR Generator</p>
             <h1 className="cloud-title">QR code generator</h1>
             <p className="cloud-sub">
-              Turn text, a link or a ciphertext into a scannable QR code. Generation happens in your browser — the
-              payload is never sent to a server.
+              Turn text, a link or a ciphertext into a scannable QR code, then read it back with the Scan &amp;
+              decrypt tab. Everything happens in your browser — no payload is ever sent to a server.
             </p>
           </div>
           {!user && (
@@ -119,6 +157,30 @@ export default function QrGenerator({ onNavigate }) {
           )}
         </div>
 
+        <div className="cloud-tabs" role="tablist" aria-label="QR tools">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'generate'}
+            className={`cloud-tab${tab === 'generate' ? ' is-active' : ''}`}
+            onClick={() => setTab('generate')}
+          >
+            Generate
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'scan'}
+            className={`cloud-tab${tab === 'scan' ? ' is-active' : ''}`}
+            onClick={() => setTab('scan')}
+          >
+            Scan &amp; decrypt
+          </button>
+        </div>
+
+        {tab === 'scan' ? (
+          <QrScanner />
+        ) : (
         <div className="cloud-qr-layout">
           <form className="cloud-form" onSubmit={generate}>
             <div className="cloud-field">
@@ -152,6 +214,42 @@ export default function QrGenerator({ onNavigate }) {
                 onChange={(event) => setLabel(event.target.value)}
                 maxLength={40}
               />
+            </div>
+
+            <div className="cloud-field">
+              <label className="cloud-label" htmlFor="qr-tag">
+                Tag for the scanner (optional)
+              </label>
+              <select
+                id="qr-tag"
+                className="cloud-input"
+                value={tagAlgorithm}
+                onChange={(event) => {
+                  setTagAlgorithm(event.target.value);
+                  setError('');
+                }}
+              >
+                {TAG_OPTIONS.map((option) => (
+                  <option key={option.value || 'plain'} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              {tagAlgorithm === 'aes' && (
+                <input
+                  className="cloud-input"
+                  type="text"
+                  placeholder="IV (Base64, 16 characters) from the AES result"
+                  value={tagIv}
+                  onChange={(event) => setTagIv(event.target.value)}
+                  autoComplete="off"
+                  aria-label="AES IV in Base64"
+                />
+              )}
+              <p className="cloud-hint">
+                A tagged code records only the algorithm, the ciphertext and the AES IV — never the shift, keyword or
+                PASS KEY.
+              </p>
             </div>
 
             {error && (
@@ -201,12 +299,13 @@ export default function QrGenerator({ onNavigate }) {
             )}
           </div>
         </div>
+        )}
       </section>
 
       <p className="vault-footnote">
         <Icon name="info" size={16} />
-        QR codes are not encryption. Anyone who scans one can read the contents, so encode only what you are
-        comfortable sharing.
+        QR codes are not encryption. Anyone who scans one can read its contents, so encode only ciphertext — never a
+        PASS KEY, a keyword or a Caesar shift.
       </p>
     </div>
   );
