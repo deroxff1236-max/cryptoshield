@@ -113,7 +113,10 @@ const scannedVigenere = parseQrPayload(scanQr(vigenereEnvelope));
 equal(scannedVigenere.algorithm, 'vigenere', 'scanned code identifies the Vigenère algorithm');
 equal(vigenereDecrypt(scannedVigenere.ciphertext, 'LEMON'), 'ATTACK AT DAWN', 'scanned Vigenère payload decrypts');
 ok(!vigenereEnvelope.toUpperCase().includes('LEMON'), 'Vigenère envelope never leaks the keyword');
-throws(() => vigenereDecrypt(scannedVigenere.ciphertext, 'ORANGE') === 'ATTACK AT DAWN' ? null : (() => { throw new Error('mismatch'); })(), 'wrong keyword does not decrypt');
+ok(
+  vigenereDecrypt(scannedVigenere.ciphertext, 'ORANGE') !== 'ATTACK AT DAWN',
+  'the wrong Vigenère keyword does not return the message',
+);
 
 // ------------------------------------------------------------------ AES path --
 const aesKey = generateKeyBase64();
@@ -138,7 +141,7 @@ console.log('  ok   a wrong AES IV fails loudly instead of returning garbage');
 
 // ------------------------------------------------------------- descriptions --
 equal(describeQrPayload(parsedAes), 'AES-256-GCM ciphertext with its IV', 'AES payload is described for the status line');
-equal(describeQrPayload(parsedCaesar), 'Caesar cipher ciphertext', 'Caesar payload is described for the status line');
+equal(describeQrPayload(parsedCaesar), 'Caesar ciphertext', 'Caesar payload is described for the status line');
 equal(describeQrPayload(null), 'Plain text payload', 'plain text payload is described');
 
 console.log(`\n${passed} QR checks passed\n`);

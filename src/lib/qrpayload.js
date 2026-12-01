@@ -19,8 +19,8 @@ const ALGORITHMS = new Set(['caesar', 'vigenere', 'aes']);
 const IV_BASE64_LENGTH = 16;
 
 export const PAYLOAD_LABELS = {
-  caesar: 'Caesar cipher',
-  vigenere: 'Vigenère cipher',
+  caesar: 'Caesar',
+  vigenere: 'Vigenère',
   aes: 'AES-256-GCM',
 };
 

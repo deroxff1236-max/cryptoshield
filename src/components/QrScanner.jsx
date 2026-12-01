@@ -274,9 +274,8 @@ export default function QrScanner() {
       return;
     }
     if (parsed && parsed.algorithm !== algorithm) {
-      setError(
-        `This QR code holds ${describeQrPayload(parsed)}. Switch the algorithm to ${PAYLOAD_LABELS[parsed.algorithm]} to decrypt it.`,
-      );
+      const detected = ALGORITHM_OPTIONS.find((option) => option.value === parsed.algorithm)?.label ?? parsed.algorithm;
+      setError(`This QR code holds ${describeQrPayload(parsed)}. Switch the algorithm to ${detected} to decrypt it.`);
       return;
     }
 
