@@ -10,7 +10,7 @@ RUN rm -rf /app/data /app/.git
 RUN npm run build && npm prune --omit=dev
 FROM node:26-alpine
 # The date keys the build cache so this layer installs today's OS fixes; AppJet keeps it current on deploy.
-RUN echo "os-refresh 2026-12-01" && apk upgrade --no-cache
+RUN echo "os-refresh 2026-12-01.183602" && apk upgrade --no-cache
 WORKDIR /app
 COPY --from=build /app ./
 ENV NODE_ENV=production
