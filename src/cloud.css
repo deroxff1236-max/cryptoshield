@@ -610,3 +610,19 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.qr-plaintext {
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: var(--radius-sm, 12px);
+  border: 1px solid rgba(74, 222, 128, 0.28);
+  background: rgba(4, 20, 12, 0.55);
+  color: var(--text, #e8f2ff);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 260px;
+  overflow: auto;
+}

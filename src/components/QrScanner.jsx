@@ -544,10 +544,8 @@ export default function QrScanner() {
 
         {plaintext && (
           <div className="cloud-field">
-            <label className="cloud-label" htmlFor="qr-plaintext">
-              Decrypted message
-            </label>
-            <textarea id="qr-plaintext" className="cloud-textarea" rows={4} value={plaintext} readOnly />
+            <span className="cloud-label">Decrypted message</span>
+            <pre className="qr-plaintext" id="qr-plaintext" role="status" aria-live="polite">{plaintext}</pre>
             <div className="cloud-actions">
               <button type="button" className="btn btn--ghost btn--sm" onClick={() => copyText(plaintext, 'plain')}>
                 <Icon name={copied === 'plain' ? 'check' : 'copy'} size={16} />
