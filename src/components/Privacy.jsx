@@ -16,7 +16,7 @@ const SECTIONS = [
     title: 'What we never store',
     items: [
       'Plaintext files, or any decrypted copy of them.',
-      'File keys or passphrases — they are created and used only inside your browser.',
+      'Your PASS KEY — it is typed only into your browser and is never sent to the server.',
       'Message plaintexts or keys from the cipher lab; those stay in your browser and, for history, in this browser’s localStorage.',
       'Advertising identifiers, third-party analytics or tracking pixels.',
     ],
@@ -26,9 +26,9 @@ const SECTIONS = [
     items: [
       'Files are encrypted with AES-256-GCM in the browser before upload; the server receives ciphertext only.',
       'A fresh random 96-bit IV is generated for every file, and the 128-bit GCM tag detects tampering.',
-      'Passphrase mode stretches your passphrase with PBKDF2-SHA256 (210 000 iterations) and a random 16-byte salt.',
+      'Your PASS KEY accepts any characters as long as it is longer than 8 characters; it is stretched with PBKDF2-SHA256 (210 000 iterations) and a random 16-byte salt to derive the AES-256 key.',
       'On download the browser verifies the SHA-256 checksum of the stored ciphertext before decrypting.',
-      'Because the key never reaches the server, a lost key or passphrase means the file cannot be recovered — there is no reset or recovery process.',
+      'Because the PASS KEY never reaches the server, losing it means the file cannot be recovered — there is no reset or recovery process.',
     ],
   },
   {

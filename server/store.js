@@ -220,7 +220,7 @@ export function countLogs(userId, action) {
 
 /**
  * History of encrypted and decrypted files. Only file metadata is stored —
- * never a key, a passphrase or any plaintext.
+ * never the PASS KEY or any plaintext.
  */
 export function addHistory({ userId, action, fileId, fileName, kind, size, cipherSize, keyMode }) {
   ensureLoaded();
@@ -233,7 +233,7 @@ export function addHistory({ userId, action, fileId, fileName, kind, size, ciphe
     kind: String(kind || 'other').slice(0, 20),
     size: Number(size) || 0,
     cipherSize: Number(cipherSize) || 0,
-    keyMode: keyMode === 'passphrase' ? 'passphrase' : 'key',
+    keyMode: 'passkey',
     createdAt: new Date().toISOString(),
   };
   state.history.push(entry);

@@ -78,7 +78,7 @@ export const api = {
         name: decodeURIComponent(response.headers.get('x-file-name') || 'file'),
         type: response.headers.get('x-file-type') || 'application/octet-stream',
         kind: response.headers.get('x-file-kind') || 'other',
-        keyMode: response.headers.get('x-file-keymode') || 'key',
+        keyMode: response.headers.get('x-file-keymode') || 'passkey',
         iv: response.headers.get('x-file-iv') || '',
         salt: response.headers.get('x-file-salt') || '',
         sha256: response.headers.get('x-file-sha256') || '',

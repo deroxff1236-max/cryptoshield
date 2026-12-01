@@ -2,7 +2,7 @@
  * JSON API for accounts, the encrypted file vault and audit logs.
  *
  * The server only ever receives ciphertext plus public metadata (IV, salt,
- * key mode). File keys and passphrases stay in the browser.
+ * key mode). The PASS KEY stays in the browser.
  */
 import { randomUUID } from 'node:crypto';
 import { hashPassword, verifyPassword, newSessionToken, hashToken } from './auth.js';
@@ -13,7 +13,7 @@ const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_UPLOAD_BYTES = 40 * 1024 * 1024;
 const MAX_JSON_BYTES = 256 * 1024;
 const KINDS = ['image', 'document', 'audio', 'video', 'archive', 'other'];
-const KEY_MODES = ['key', 'passphrase'];
+const KEY_MODES = ['passkey'];
 const LOG_ACTIONS = [
   'register',
   'login',
@@ -309,17 +309,16 @@ async function handleUpload(req, res) {
   const kind = String(req.headers['x-file-kind'] || 'other');
   if (!KINDS.includes(kind)) throw new HttpError(400, 'Unknown file category.');
 
-  const keyMode = String(req.headers['x-file-keymode'] || 'key');
+  const keyMode = String(req.headers['x-file-keymode'] || 'passkey');
   if (!KEY_MODES.includes(keyMode)) throw new HttpError(400, 'Unknown key mode.');
 
   const iv = String(req.headers['x-file-iv'] || '');
   if (!isBase64(iv, 12)) throw new HttpError(400, 'A 12-byte IV is required for AES-GCM.');
 
   const salt = req.headers['x-file-salt'] ? String(req.headers['x-file-salt']) : null;
-  if (keyMode === 'passphrase' && !isBase64(salt, 16)) {
-    throw new HttpError(400, 'A 16-byte salt is required for passphrase mode.');
+  if (!isBase64(salt, 16)) {
+    throw new HttpError(400, 'A 16-byte salt is required for PASS KEY encryption.');
   }
-  if (salt && !isBase64(salt, 16)) throw new HttpError(400, 'Invalid salt.');
 
   const size = Number(req.headers['x-file-size']);
   if (!Number.isFinite(size) || size < 0) throw new HttpError(400, 'Invalid original file size.');

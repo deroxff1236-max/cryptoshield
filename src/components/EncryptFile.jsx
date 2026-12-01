@@ -5,33 +5,23 @@ import { api } from '../lib/api.js';
 import {
   KIND_LABELS,
   MAX_FILE_BYTES,
+  PASS_KEY_MIN_LENGTH,
   detectKind,
   encryptFileBytes,
   formatBytes,
-  generateFileKey,
-  isValidKey,
   sha256Hex,
+  validatePassKey,
 } from '../lib/filecrypto.js';
 
 export default function EncryptFile({ onNavigate }) {
   const { user, ready } = useAuth();
   const [selected, setSelected] = useState(null);
-  const [keyMode, setKeyMode] = useState('key');
-  const [fileKey, setFileKey] = useState('');
-  const [passphrase, setPassphrase] = useState('');
+  const [passKey, setPassKey] = useState('');
+  const [showPassKey, setShowPassKey] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
   const [lastUpload, setLastUpload] = useState(null);
   const inputRef = useRef(null);
-
-  async function copy(value, label) {
-    try {
-      await navigator.clipboard.writeText(value);
-      setNotice({ tone: 'ok', text: `${label} copied to your clipboard.` });
-    } catch {
-      setNotice({ tone: 'error', text: 'Copy failed — select the text and copy it manually.' });
-    }
-  }
 
   function pickFile(event) {
     const file = event.target.files?.[0] ?? null;
@@ -44,8 +34,7 @@ export default function EncryptFile({ onNavigate }) {
 
   function resetSelection() {
     setSelected(null);
-    setFileKey('');
-    setPassphrase('');
+    setPassKey('');
     if (inputRef.current) inputRef.current.value = '';
     setNotice(null);
   }
@@ -64,20 +53,16 @@ export default function EncryptFile({ onNavigate }) {
       setNotice({ tone: 'error', text: 'That file is larger than the 40 MB cloud limit.' });
       return;
     }
-    const secret = keyMode === 'key' ? fileKey.trim() : passphrase;
-    if (keyMode === 'key' && !isValidKey(secret)) {
-      setNotice({ tone: 'error', text: 'Generate a file key (or paste your saved 32-byte key) first.' });
-      return;
-    }
-    if (keyMode === 'passphrase' && secret.length < 8) {
-      setNotice({ tone: 'error', text: 'Use a passphrase with at least 8 characters.' });
+    const problem = validatePassKey(passKey);
+    if (problem) {
+      setNotice({ tone: 'error', text: problem });
       return;
     }
 
     setBusy(true);
     try {
       const plain = new Uint8Array(await selected.arrayBuffer());
-      const { cipher, iv, salt } = await encryptFileBytes(plain, { mode: keyMode, secret });
+      const { cipher, iv, salt } = await encryptFileBytes(plain, { passKey });
       const sha256 = await sha256Hex(new Uint8Array(cipher));
       const { file } = await api.uploadFile({
         bytes: cipher,
@@ -86,14 +71,12 @@ export default function EncryptFile({ onNavigate }) {
         kind: detectKind(selected),
         iv,
         salt,
-        keyMode,
+        keyMode: 'passkey',
         sha256,
         originalSize: plain.byteLength,
       });
       setLastUpload({
         name: file.name,
-        key: keyMode === 'key' ? secret : null,
-        mode: keyMode,
         id: file.id,
         size: plain.byteLength,
         cipherSize: file.cipherSize,
@@ -103,7 +86,6 @@ export default function EncryptFile({ onNavigate }) {
         text: `${file.name} encrypted in this browser and stored as ciphertext in cloud storage.`,
       });
       resetSelection();
-      setKeyMode('key');
     } catch (error) {
       setNotice({ tone: 'error', text: error.message || 'Encryption or upload failed.' });
     } finally {
@@ -151,7 +133,7 @@ export default function EncryptFile({ onNavigate }) {
           <h1 className="section-title">Encrypt a file &amp; store it in the cloud</h1>
           <p className="section-sub">
             Images, documents, audio, video or archives — each file is encrypted with AES-256-GCM in this browser
-            tab, then only the ciphertext is uploaded to your cloud vault. Your key never leaves the device.
+            tab, then only the ciphertext is uploaded to your cloud vault. Your PASS KEY never leaves the device.
           </p>
         </div>
         <button type="button" className="btn btn--ghost btn--sm" onClick={() => onNavigate('history')}>
@@ -185,84 +167,43 @@ export default function EncryptFile({ onNavigate }) {
 
         <section className="card glass">
           <h2 className="card-title">
-            <span className="step-dot">2</span> Choose your key
+            <span className="step-dot">2</span> Create your PASS KEY
           </h2>
-          <div className="key-modes" role="group" aria-label="Key type">
-            <button
-              type="button"
-              className={`key-mode${keyMode === 'key' ? ' is-active' : ''}`}
-              onClick={() => setKeyMode('key')}
-              aria-pressed={keyMode === 'key'}
-            >
-              Random key
-            </button>
-            <button
-              type="button"
-              className={`key-mode${keyMode === 'passphrase' ? ' is-active' : ''}`}
-              onClick={() => setKeyMode('passphrase')}
-              aria-pressed={keyMode === 'passphrase'}
-            >
-              Passphrase
-            </button>
-          </div>
-
-          {keyMode === 'key' ? (
-            <div className="field">
-              <label className="label" htmlFor="vault-key">
-                32-byte Base64 file key
-              </label>
-              <div className="key-row">
-                <input
-                  id="vault-key"
-                  className="input mono"
-                  type="text"
-                  spellCheck="false"
-                  autoComplete="off"
-                  placeholder="Generate or paste your key"
-                  value={fileKey}
-                  onChange={(event) => setFileKey(event.target.value)}
-                />
-                <button
-                  type="button"
-                  className="btn btn--ghost btn--sm"
-                  onClick={() => setFileKey(generateFileKey())}
-                >
-                  <Icon name="key" size={14} />
-                  Generate
-                </button>
-                <button
-                  type="button"
-                  className="btn btn--ghost btn--sm"
-                  onClick={() => copy(fileKey, 'File key')}
-                  disabled={!fileKey}
-                  aria-label="Copy file key"
-                >
-                  <Icon name="copy" size={14} />
-                </button>
-              </div>
-              <p className="field-foot">
-                Save this key somewhere safe. Without it the file can never be decrypted — there is no reset.
-              </p>
-            </div>
-          ) : (
-            <div className="field">
-              <label className="label" htmlFor="vault-passphrase">
-                Passphrase (at least 8 characters)
-              </label>
+          <div className="field">
+            <label className="label" htmlFor="vault-pass-key">
+              PASS KEY
+            </label>
+            <div className="key-row">
               <input
-                id="vault-passphrase"
-                className="input"
-                type="password"
+                id="vault-pass-key"
+                className="input mono"
+                type={showPassKey ? 'text' : 'password'}
                 autoComplete="new-password"
-                placeholder="A phrase only you remember"
-                value={passphrase}
-                onChange={(event) => setPassphrase(event.target.value)}
+                spellCheck="false"
+                placeholder="Any letters, numbers or symbols"
+                value={passKey}
+                onChange={(event) => setPassKey(event.target.value)}
+                aria-describedby="vault-pass-key-help"
               />
-              <p className="field-foot">
-                Stretched with PBKDF2-SHA256 (210 000 iterations) plus a random 16-byte salt.
-              </p>
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm"
+                onClick={() => setShowPassKey((prev) => !prev)}
+                aria-pressed={showPassKey}
+              >
+                {showPassKey ? 'Hide' : 'Show'}
+              </button>
             </div>
-          )}
+            <p className="field-foot" id="vault-pass-key-help">
+              Any characters you like — letters, numbers, symbols or spaces — as long as it is longer than 8
+              characters. It is stretched with PBKDF2-SHA256 (210 000 iterations) and a random 16-byte salt, and it
+              never leaves this device.
+            </p>
+            <p className="field-foot">
+              {passKey.length} character{passKey.length === 1 ? '' : 's'} typed · needs more than 8 · remember it,
+              because there is no reset.
+            </p>
+          </div>
         </section>
       </div>
 
@@ -291,30 +232,11 @@ export default function EncryptFile({ onNavigate }) {
 
       {lastUpload && (
         <section className="card glass key-reveal">
-          <h2 className="card-title">Save this key now</h2>
+          <h2 className="card-title">Remember your PASS KEY</h2>
           <p className="card-text">
-            {lastUpload.name} is stored encrypted in the cloud. This key is the only way to decrypt it and is never
-            sent to the server.
+            {lastUpload.name} is stored encrypted in the cloud. It can only be opened again with the PASS KEY you
+            typed — it was never sent to the server and is not stored anywhere.
           </p>
-          {lastUpload.key ? (
-            <div className="key-row">
-              <code className="key-value" id="vault-last-key">
-                {lastUpload.key}
-              </code>
-              <button
-                type="button"
-                className="btn btn--ghost btn--sm"
-                onClick={() => copy(lastUpload.key, 'File key')}
-              >
-                <Icon name="copy" size={14} />
-                Copy key
-              </button>
-            </div>
-          ) : (
-            <p className="card-text">
-              <strong>Passphrase mode:</strong> keep the passphrase you chose — it is not stored anywhere.
-            </p>
-          )}
           <p className="field-foot">
             {formatBytes(lastUpload.size)} plaintext → {formatBytes(lastUpload.cipherSize)} ciphertext stored.
           </p>

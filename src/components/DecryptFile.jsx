@@ -8,6 +8,7 @@ import {
   downloadBytes,
   formatBytes,
   sha256Hex,
+  validatePassKey,
 } from '../lib/filecrypto.js';
 
 const KIND_ICON = {
@@ -67,16 +68,11 @@ export default function DecryptFile({ onNavigate }) {
   );
 
   async function handleDecrypt(file) {
-    const secret = (rowKeys[file.id] ?? '').trim();
+    const secret = rowKeys[file.id] ?? '';
     setRowErrors((prev) => ({ ...prev, [file.id]: '' }));
-    if (!secret) {
-      setRowErrors((prev) => ({
-        ...prev,
-        [file.id]:
-          file.keyMode === 'passphrase'
-            ? 'Enter the passphrase used when this file was encrypted.'
-            : 'Enter the 32-byte Base64 key for this file.',
-      }));
+    const problem = validatePassKey(secret);
+    if (problem) {
+      setRowErrors((prev) => ({ ...prev, [file.id]: problem }));
       return;
     }
 
@@ -88,8 +84,7 @@ export default function DecryptFile({ onNavigate }) {
         throw new Error('Stored ciphertext failed its integrity check.');
       }
       const plain = await decryptFileBytes(bytes, {
-        mode: file.keyMode,
-        secret,
+        passKey: secret,
         iv: meta.iv || file.iv,
         salt: meta.salt || file.salt,
       });
@@ -185,8 +180,8 @@ export default function DecryptFile({ onNavigate }) {
           <p className="eyebrow">Section 2 · Decryption</p>
           <h1 className="section-title">Decrypt a file from cloud storage</h1>
           <p className="section-sub">
-            Pick any ciphertext stored in your cloud vault, enter its key or passphrase, and the original file is
-            rebuilt in this browser. Nothing is decrypted on the server.
+            Pick any ciphertext stored in your cloud vault, enter the PASS KEY it was encrypted with, and the
+            original file is rebuilt in this browser. Nothing is decrypted on the server.
           </p>
         </div>
         <div className="vault-cta-actions">
@@ -244,7 +239,7 @@ export default function DecryptFile({ onNavigate }) {
                     <span>{formatBytes(file.size)}</span>
                     <span>{formatBytes(file.cipherSize)} stored</span>
                     <span>{when(file.createdAt)}</span>
-                    <span>{file.keyMode === 'passphrase' ? 'passphrase' : 'key'}</span>
+                    <span>PASS KEY</span>
                   </p>
                 </div>
 
@@ -252,11 +247,11 @@ export default function DecryptFile({ onNavigate }) {
                   <input
                     id={`key-${file.id}`}
                     className="input input--sm mono"
-                    type={file.keyMode === 'passphrase' ? 'password' : 'text'}
-                    placeholder={file.keyMode === 'passphrase' ? 'Passphrase' : 'File key (Base64)'}
+                    type="password"
+                    placeholder="PASS KEY (more than 8 characters)"
                     autoComplete="off"
                     spellCheck="false"
-                    aria-label={`Key for ${file.name}`}
+                    aria-label={`PASS KEY for ${file.name}`}
                     value={rowKeys[file.id] ?? ''}
                     onChange={(event) =>
                       setRowKeys((prev) => ({ ...prev, [file.id]: event.target.value }))

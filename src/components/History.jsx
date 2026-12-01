@@ -170,8 +170,7 @@ export default function History({ onNavigate }) {
                     </p>
                     <p className="log-detail">
                       {KIND_LABELS[entry.kind] ?? 'File'} · {formatBytes(entry.size)} plaintext ·{' '}
-                      {formatBytes(entry.cipherSize)} ciphertext ·{' '}
-                      {entry.keyMode === 'passphrase' ? 'passphrase' : 'key'} mode
+                      {formatBytes(entry.cipherSize)} ciphertext · PASS KEY
                     </p>
                   </div>
                   <div className="log-meta">
@@ -186,7 +185,7 @@ export default function History({ onNavigate }) {
 
       <p className="vault-footnote">
         <Icon name="info" size={16} />
-        History stores file names, sizes and timestamps only — never a key, passphrase or any plaintext.
+        History stores file names, sizes and timestamps only — never your PASS KEY or any plaintext.
       </p>
     </div>
   );
