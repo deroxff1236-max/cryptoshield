@@ -13,8 +13,8 @@ import { join } from 'node:path';
 import {
   decryptFileBytes,
   encryptFileBytes,
-  generateFileKey,
   sha256Hex,
+  validatePassKey,
 } from '../src/lib/filecrypto.js';
 
 const PORT = Number(process.env.TEST_PORT) || 3931;
@@ -164,8 +164,8 @@ try {
   console.log('\nfile encryption round trip');
 
   const plain = new TextEncoder().encode('TOP-SECRET-MARKER: CryptoShield vault payload');
-  const fileKey = generateFileKey();
-  const enc = await encryptFileBytes(plain, { mode: 'key', secret: fileKey });
+  const passKey = 'Shield!2026#Neon key';
+  const enc = await encryptFileBytes(plain, { passKey });
   const cipherBytes = new Uint8Array(enc.cipher);
   const digest = await sha256Hex(cipherBytes);
   ok(!new TextDecoder().decode(cipherBytes).includes('TOP-SECRET-MARKER'), 'ciphertext does not contain the plaintext');
@@ -175,8 +175,8 @@ try {
     type: 'application/pdf',
     kind: 'document',
     iv: enc.iv,
-    salt: null,
-    keyMode: 'key',
+    salt: enc.salt,
+    keyMode: 'passkey',
     sha256: digest,
     size: plain.byteLength,
   };
@@ -200,36 +200,56 @@ try {
   equal(await sha256Hex(downloaded), digest, 'downloaded ciphertext matches its SHA-256');
 
   const restored = await decryptFileBytes(downloaded, {
-    mode: 'key',
-    secret: fileKey,
+    passKey,
     iv: download.headers.get('x-file-iv'),
+    salt: download.headers.get('x-file-salt'),
   });
   equal(new TextDecoder().decode(restored), new TextDecoder().decode(plain), 'decryption restores the exact plaintext');
 
   await expectRejects(
     () =>
       decryptFileBytes(downloaded, {
-        mode: 'key',
-        secret: generateFileKey(),
+        passKey: 'Different!Pass2026',
         iv: download.headers.get('x-file-iv'),
+        salt: download.headers.get('x-file-salt'),
       }),
-    /Wrong key or damaged file/,
-    'wrong key fails with a clear error',
+    /Wrong pass key or damaged file/,
+    'a wrong PASS KEY fails with a clear error',
   );
 
   const tampered = new Uint8Array(downloaded);
   tampered[tampered.length - 1] ^= 0xff;
   await expectRejects(
-    () => decryptFileBytes(tampered, { mode: 'key', secret: fileKey, iv: download.headers.get('x-file-iv') }),
-    /Wrong key or damaged file/,
+    () =>
+      decryptFileBytes(tampered, {
+        passKey,
+        iv: download.headers.get('x-file-iv'),
+        salt: download.headers.get('x-file-salt'),
+      }),
+    /Wrong pass key or damaged file/,
     'tampered ciphertext fails the GCM tag check',
   );
 
-  console.log('\npassphrase mode');
+  console.log('\nPASS KEY rules');
 
-  const pass = 'green-neon-shield-2026';
-  const enc2 = await encryptFileBytes(plain, { mode: 'passphrase', secret: pass });
-  ok(Boolean(enc2.salt), 'passphrase mode generates a random salt');
+  ok(validatePassKey('') !== '', 'an empty PASS KEY is rejected');
+  ok(validatePassKey('12345678') !== '', 'an 8-character PASS KEY is rejected (must be longer than 8)');
+  equal(validatePassKey('123456789'), '', 'a 9-character PASS KEY is accepted');
+  equal(validatePassKey('!@#$%^&*()_+'), '', 'symbols are accepted in a PASS KEY');
+  equal(validatePassKey('pass key with spaces 2026'), '', 'spaces are accepted in a PASS KEY');
+  equal(validatePassKey('Ünïcode-Kéy-2026'), '', 'non-ASCII characters are accepted in a PASS KEY');
+
+  await expectRejects(
+    () => encryptFileBytes(plain, { passKey: 'tooShort' }),
+    /PASS KEY/,
+    'encryption refuses a PASS KEY of 8 characters or fewer',
+  );
+
+  const symbolKey = 'Gr33n-Neon_Shield!#2026';
+  const enc2 = await encryptFileBytes(plain, { passKey: symbolKey });
+  ok(Boolean(enc2.salt), 'a random 16-byte salt is generated for every PASS KEY');
+  const enc2b = await encryptFileBytes(plain, { passKey: symbolKey });
+  ok(enc2b.salt !== enc2.salt, 'every encryption uses a fresh salt');
   const digest2 = await sha256Hex(new Uint8Array(enc2.cipher));
   const stored2 = await upload(cookie, {
     cipher: enc2.cipher,
@@ -238,31 +258,29 @@ try {
     kind: 'document',
     iv: enc2.iv,
     salt: enc2.salt,
-    keyMode: 'passphrase',
+    keyMode: 'passkey',
     sha256: digest2,
     size: plain.byteLength,
   });
-  equal(stored2.status, 201, 'passphrase-encrypted file uploads');
+  equal(stored2.status, 201, 'a PASS KEY encrypted file uploads');
 
   const dl2 = await call(`/api/files/${stored2.payload.file.id}/download`, { cookie });
   const restored2 = await decryptFileBytes(new Uint8Array(dl2.payload), {
-    mode: 'passphrase',
-    secret: pass,
+    passKey: symbolKey,
     iv: dl2.headers.get('x-file-iv'),
     salt: dl2.headers.get('x-file-salt'),
   });
-  equal(new TextDecoder().decode(restored2), new TextDecoder().decode(plain), 'passphrase decryption restores the file');
+  equal(new TextDecoder().decode(restored2), new TextDecoder().decode(plain), 'the PASS KEY decrypts the file');
 
   await expectRejects(
     () =>
       decryptFileBytes(new Uint8Array(dl2.payload), {
-        mode: 'passphrase',
-        secret: 'not-the-passphrase',
+        passKey: 'Gr33n-Neon_Shield!#2027',
         iv: dl2.headers.get('x-file-iv'),
         salt: dl2.headers.get('x-file-salt'),
       }),
-    /Wrong key or damaged file/,
-    'wrong passphrase fails with a clear error',
+    /Wrong pass key or damaged file/,
+    'a wrong PASS KEY fails with a clear error',
   );
 
   console.log('\nvalidation and isolation');
@@ -275,6 +293,12 @@ try {
 
   const badKind = await upload(cookie, { cipher: enc.cipher, ...meta, kind: 'malware' });
   equal(badKind.status, 400, 'an unknown file category is rejected');
+
+  const noSalt = await upload(cookie, { cipher: enc.cipher, ...meta, salt: '' });
+  equal(noSalt.status, 400, 'a missing salt is rejected');
+
+  const oldMode = await upload(cookie, { cipher: enc.cipher, ...meta, keyMode: 'key' });
+  equal(oldMode.status, 400, 'the removed raw-key mode is rejected');
 
   const other = await register('Grace Hopper', `grace.${Date.now()}@example.com`, password);
   const otherList = await call('/api/files', { cookie: other.cookie });
@@ -294,8 +318,8 @@ try {
   ok(actions.includes('upload'), 'upload is logged');
   ok(actions.includes('download'), 'download is logged');
   ok(
-    (logs.payload.logs ?? []).every((entry) => !String(entry.detail).includes(fileKey)),
-    'logs never contain the file key',
+    (logs.payload.logs ?? []).every((entry) => !String(entry.detail).includes(passKey)),
+    'logs never contain the PASS KEY',
   );
 
   const stats = await call('/api/stats', { cookie });
@@ -355,8 +379,8 @@ try {
   equal(afterDecrypt.payload.counts?.decrypted, 1, 'the decrypted counter increments');
   equal(afterDecrypt.payload.history?.[0]?.action, 'decrypted', 'newest history entry comes first');
   ok(
-    !JSON.stringify(afterDecrypt.payload).includes(fileKey),
-    'history never contains the file key',
+    !JSON.stringify(afterDecrypt.payload).includes(passKey),
+    'history never contains the PASS KEY',
   );
 
   const badHistoryAction = await call('/api/history', {
@@ -411,8 +435,8 @@ try {
   equal(leaks.length, 0, 'no file on disk contains the plaintext marker');
   ok(storedPaths.some((path) => path.includes('blobs')), 'ciphertext blobs are written to the data directory');
   ok(
-    !readFileSync(join(DATA_DIR, 'db.json'), 'utf8').includes(fileKey),
-    'the database never stores the file key',
+    !readFileSync(join(DATA_DIR, 'db.json'), 'utf8').includes(passKey),
+    'the database never stores the PASS KEY',
   );
 } catch (error) {
   failures.push(`unexpected error: ${error.message}`);
