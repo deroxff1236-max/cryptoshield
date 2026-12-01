@@ -2,29 +2,71 @@ import { useState } from 'react';
 import Icon from './Icon.jsx';
 import { useAuth } from '../lib/auth.jsx';
 
+const MIN_PASSWORD = 8;
+
 export default function Login({ onNavigate }) {
-  const { user, ready, login, register, logout } = useAuth();
+  const { user, ready, isSupabase, signIn, signUp, logout, requestPasswordReset } = useAuth();
   const [mode, setMode] = useState('signin');
   const [form, setForm] = useState({ name: '', email: '', password: '' });
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
 
   const update = (field) => (event) => {
     setForm((prev) => ({ ...prev, [field]: event.target.value }));
   };
 
+  function switchMode(next) {
+    setMode(next);
+    setError('');
+    setNotice('');
+  }
+
   async function submit(event) {
     event.preventDefault();
     setError('');
+    setNotice('');
+
+    if (mode === 'forgot') {
+      if (!form.email.trim()) {
+        setError('Enter the email address for your account.');
+        return;
+      }
+      setBusy(true);
+      try {
+        await requestPasswordReset(form.email);
+        setNotice(
+          'If that email has an account, a password reset link is on its way. Open the link to choose a new password.',
+        );
+      } catch (err) {
+        setError(err.message || 'Could not send the reset email. Please try again.');
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
+    if (mode === 'signup' && form.password.length < MIN_PASSWORD) {
+      setError(`Choose a password with at least ${MIN_PASSWORD} characters.`);
+      return;
+    }
+
     setBusy(true);
     try {
       if (mode === 'signup') {
-        await register(form);
+        const result = await signUp(form);
+        setForm({ name: '', email: '', password: '' });
+        if (result?.needsConfirmation) {
+          setNotice('Account created. Check your inbox for the confirmation link, then sign in.');
+          setMode('signin');
+        } else {
+          onNavigate?.('account');
+        }
       } else {
-        await login({ email: form.email, password: form.password });
+        await signIn({ email: form.email, password: form.password });
+        setForm({ name: '', email: '', password: '' });
+        onNavigate?.('account');
       }
-      setForm({ name: '', email: '', password: '' });
-      onNavigate?.('encrypt-file');
     } catch (err) {
       setError(err.message || 'Something went wrong. Please try again.');
     } finally {
@@ -48,16 +90,17 @@ export default function Login({ onNavigate }) {
         </div>
         <h1 className="section-title">You are signed in</h1>
         <p className="section-sub">
-          Welcome back, {user.name}. Your vault is unlocked for this session on this device.
+          Welcome back, {user.name}. Signed in as {user.email}
+          {isSupabase ? ' through Supabase Auth' : ' on this device'}.
         </p>
         <div className="auth-actions">
-          <button type="button" className="btn btn--primary" onClick={() => onNavigate?.('encrypt-file')}>
+          <button type="button" className="btn btn--primary" onClick={() => onNavigate?.('account')}>
+            <Icon name="user" size={16} />
+            My dashboard
+          </button>
+          <button type="button" className="btn btn--ghost" onClick={() => onNavigate?.('encrypt-file')}>
             <Icon name="folder" size={16} />
             Encrypt a file
-          </button>
-          <button type="button" className="btn btn--ghost" onClick={() => onNavigate?.('logs')}>
-            <Icon name="list" size={16} />
-            View activity logs
           </button>
           <button
             type="button"
@@ -75,44 +118,48 @@ export default function Login({ onNavigate }) {
     );
   }
 
+  const title =
+    mode === 'signup'
+      ? 'Create your account'
+      : mode === 'forgot'
+        ? 'Reset your password'
+        : 'Sign in to CryptoShield';
+
   return (
     <section className="auth-layout">
       <div className="auth-card card glass">
         <div className="auth-icon">
-          <Icon name="lock" size={22} />
+          <Icon name={mode === 'forgot' ? 'key' : 'lock'} size={22} />
         </div>
-        <h1 className="section-title">{mode === 'signup' ? 'Create your account' : 'Sign in to CryptoShield'}</h1>
+        <h1 className="section-title">{title}</h1>
         <p className="section-sub">
-          An account gives you a private vault for encrypted files. Files are encrypted in your browser before
-          upload, so the server only ever stores ciphertext.
+          {mode === 'forgot'
+            ? 'Enter your account email and we will send you a secure link to set a new password.'
+            : 'An account gives you a private vault for encrypted files plus your own encryption history. Files are encrypted in your browser before upload, so the server only ever stores ciphertext.'}
         </p>
 
-        <div className="auth-tabs" role="tablist" aria-label="Authentication mode">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'signin'}
-            className={`auth-tab${mode === 'signin' ? ' is-active' : ''}`}
-            onClick={() => {
-              setMode('signin');
-              setError('');
-            }}
-          >
-            Sign in
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'signup'}
-            className={`auth-tab${mode === 'signup' ? ' is-active' : ''}`}
-            onClick={() => {
-              setMode('signup');
-              setError('');
-            }}
-          >
-            Create account
-          </button>
-        </div>
+        {mode !== 'forgot' && (
+          <div className="auth-tabs" role="tablist" aria-label="Authentication mode">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'signin'}
+              className={`auth-tab${mode === 'signin' ? ' is-active' : ''}`}
+              onClick={() => switchMode('signin')}
+            >
+              Sign in
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'signup'}
+              className={`auth-tab${mode === 'signup' ? ' is-active' : ''}`}
+              onClick={() => switchMode('signup')}
+            >
+              Create account
+            </button>
+          </div>
+        )}
 
         <form className="auth-form" onSubmit={submit} noValidate>
           {mode === 'signup' && (
@@ -149,22 +196,29 @@ export default function Login({ onNavigate }) {
             />
           </div>
 
-          <div className="field">
-            <label className="label" htmlFor="login-password">
-              Password
-            </label>
-            <input
-              id="login-password"
-              className="input"
-              type="password"
-              autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-              placeholder="At least 8 characters"
-              value={form.password}
-              onChange={update('password')}
-              required
-            />
-            <p className="field-foot">Stored as a salted scrypt hash — never in plain text.</p>
-          </div>
+          {mode !== 'forgot' && (
+            <div className="field">
+              <label className="label" htmlFor="login-password">
+                Password
+              </label>
+              <input
+                id="login-password"
+                className="input"
+                type="password"
+                autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                placeholder="At least 8 characters"
+                value={form.password}
+                onChange={update('password')}
+                minLength={MIN_PASSWORD}
+                required
+              />
+              <p className="field-foot">
+                {isSupabase
+                  ? 'Handled by Supabase Auth — this app never receives or stores your password.'
+                  : 'Stored as a salted scrypt hash — never in plain text.'}
+              </p>
+            </div>
+          )}
 
           {error && (
             <p className="auth-error" role="alert">
@@ -173,13 +227,40 @@ export default function Login({ onNavigate }) {
             </p>
           )}
 
+          {notice && (
+            <p className="auth-note cloud-ok" role="status">
+              <Icon name="check" size={16} />
+              {notice}
+            </p>
+          )}
+
           <button type="submit" className="btn btn--primary auth-submit" disabled={busy}>
-            {busy ? 'Please wait…' : mode === 'signup' ? 'Create account' : 'Sign in'}
+            {busy
+              ? 'Please wait…'
+              : mode === 'signup'
+                ? 'Create account'
+                : mode === 'forgot'
+                  ? 'Send reset link'
+                  : 'Sign in'}
           </button>
         </form>
 
+        {mode === 'signin' && (
+          <button type="button" className="auth-link" onClick={() => switchMode('forgot')}>
+            Forgot your password?
+          </button>
+        )}
+
+        {mode === 'forgot' && (
+          <button type="button" className="auth-link" onClick={() => switchMode('signin')}>
+            Back to sign in
+          </button>
+        )}
+
         <p className="auth-note">
-          No third-party sign-in and no tracking. Sessions use an httpOnly cookie that expires after seven days.
+          {isSupabase
+            ? 'Sessions are managed by Supabase Auth and stored in this browser. No tracking, no third-party sign-in.'
+            : 'Sessions use an httpOnly cookie that expires after seven days. Connect Supabase to enable email confirmation and password reset emails.'}
         </p>
       </div>
 
@@ -203,14 +284,14 @@ export default function Login({ onNavigate }) {
           <li>
             <span>3</span>
             <div>
-              <strong>Decrypt with your key</strong>
-              <p>The key never leaves your device, so nobody else can open the file.</p>
+              <strong>Decrypt with your PASS KEY</strong>
+              <p>Your PASS KEY never leaves your device, so nobody else can open the file.</p>
             </div>
           </li>
         </ol>
         <p className="auth-warning">
           <Icon name="warn" size={16} />
-          Losing the file key means the file cannot be recovered — there is no reset.
+          Losing your PASS KEY means the file cannot be recovered — there is no reset.
         </p>
       </aside>
     </section>
