@@ -7,6 +7,7 @@
 import { randomUUID } from 'node:crypto';
 import { hashPassword, verifyPassword, newSessionToken, hashToken } from './auth.js';
 import * as store from './store.js';
+import { publicSupabaseConfig, verifySupabaseToken } from './supabaseAuth.js';
 
 const SESSION_COOKIE = 'cs_session';
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -94,8 +95,29 @@ function currentUser(req) {
   return store.findUserById(session.userId);
 }
 
+function bearerToken(req) {
+  const header = String(req.headers.authorization || '');
+  const match = header.match(/^Bearer\s+(.+)$/i);
+  return match ? match[1].trim() : '';
+}
+
+/**
+ * Resolves the caller: a Supabase access token first (Authorization: Bearer),
+ * then the app's own cookie session. Supabase accounts are keyed by their
+ * Supabase user id so the vault keeps one bucket per account.
+ */
+async function resolveUser(req) {
+  const token = bearerToken(req);
+  if (token) {
+    const supabaseUser = await verifySupabaseToken(token);
+    if (supabaseUser) return supabaseUser;
+  }
+  const cookieUser = currentUser(req);
+  return cookieUser ? { ...store.publicUser(cookieUser), provider: 'local' } : null;
+}
+
 function requireUser(req) {
-  const user = currentUser(req);
+  const user = req.cryptoUser ?? null;
   if (!user) throw new HttpError(401, 'Please sign in to continue.');
   return user;
 }
@@ -281,7 +303,7 @@ async function handleLogin(req, res) {
   });
   logFor(user, 'login', 'Signed in', req);
   setSessionCookie(req, res, token);
-  sendJson(res, 200, { user: store.publicUser(user) });
+  sendJson(res, 200, { user: { ...store.publicUser(user), provider: 'local' } });
 }
 
 function handleLogout(req, res) {
@@ -292,12 +314,12 @@ function handleLogout(req, res) {
 }
 
 function handleMe(req, res) {
-  const user = currentUser(req);
+  const user = req.cryptoUser ?? null;
   if (!user) {
     sendJson(res, 401, { error: 'Not signed in.' });
     return;
   }
-  sendJson(res, 200, { user: store.publicUser(user) });
+  sendJson(res, 200, { user });
 }
 
 async function handleUpload(req, res) {
@@ -501,6 +523,17 @@ export async function handleApi(req, res, url) {
 
   if (method !== 'GET' && method !== 'HEAD' && !sameOrigin(req)) {
     throw new HttpError(403, 'Cross-origin request blocked.');
+  }
+
+  // Resolve the caller once: Supabase bearer token or the local cookie session.
+  req.cryptoUser = await resolveUser(req);
+
+  if (path === '/api/config') {
+    // Public client configuration only. The publishable key is safe to expose;
+    // a service_role key is never read here and never sent to the browser.
+    const supabase = publicSupabaseConfig();
+    sendJson(res, 200, { supabase, authMode: supabase.configured ? 'supabase' : 'local' });
+    return true;
   }
 
   if (path === '/api/health') {

@@ -34,6 +34,19 @@ const MIME = {
   '.map': 'application/json; charset=utf-8',
 };
 
+// The browser talks to Supabase Auth/PostgREST directly, so that origin must be
+// allowed by the CSP. Derived from the deployment environment (no secrets).
+const SUPABASE_CONNECT_SRC = (() => {
+  const raw = String(process.env.SUPABASE_URL || '').trim();
+  if (!raw) return '';
+  try {
+    const origin = new URL(raw).origin;
+    return ` ${origin} ${origin.replace(/^http/, 'ws')}`;
+  } catch {
+    return '';
+  }
+})();
+
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
@@ -47,7 +60,7 @@ const SECURITY_HEADERS = {
     "img-src 'self' data: blob:",
     "media-src 'self' blob:",
     "font-src 'self' data:",
-    "connect-src 'self'",
+    `connect-src 'self'${SUPABASE_CONNECT_SRC}`,
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'none'",
