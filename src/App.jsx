@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import Header from './components/Header.jsx';
 import Footer from './components/Footer.jsx';
+import Sidebar from './components/Sidebar.jsx';
 import Dashboard from './components/Dashboard.jsx';
+import Vault from './components/Vault.jsx';
+import VaultSummary from './components/VaultSummary.jsx';
+import Logs from './components/Logs.jsx';
+import Privacy from './components/Privacy.jsx';
+import Login from './components/Login.jsx';
 import EncryptPanel from './components/EncryptPanel.jsx';
 import DecryptPanel from './components/DecryptPanel.jsx';
 import Visualizer from './components/Visualizer.jsx';
@@ -11,6 +17,7 @@ import Compare from './components/Compare.jsx';
 import Faq from './components/Faq.jsx';
 import About from './components/About.jsx';
 import Feedback from './components/Feedback.jsx';
+import { AuthProvider } from './lib/auth.jsx';
 import { VIEW_IDS } from './nav.js';
 import {
   addHistoryEntry,
@@ -28,7 +35,7 @@ function viewFromHash() {
   return VIEW_IDS.includes(raw) ? raw : 'dashboard';
 }
 
-export default function App() {
+function Shell() {
   const [view, setView] = useState(viewFromHash);
   const [theme, setTheme] = useState(loadTheme);
   const [stats, setStats] = useState(loadStats);
@@ -102,31 +109,50 @@ export default function App() {
         onNavigate={navigate}
       />
 
-      <main id="main" className="container main-area">
-        {view === 'dashboard' && (
-          <Dashboard
-            stats={stats}
-            history={history}
-            onNavigate={navigate}
-            onClearHistory={handleClearHistory}
-          />
-        )}
-        {view === 'encrypt' && (
-          <EncryptPanel onActivity={recordActivity} onSendToDecrypt={handleSendToDecrypt} />
-        )}
-        {view === 'decrypt' && (
-          <DecryptPanel preset={preset} onActivity={recordActivity} onNavigate={navigate} />
-        )}
-        {view === 'visualizer' && <Visualizer />}
-        {view === 'learn' && <Learn />}
-        {view === 'demo' && <Demo onNavigate={navigate} />}
-        {view === 'compare' && <Compare />}
-        {view === 'faq' && <Faq />}
-        {view === 'about' && <About onNavigate={navigate} />}
-        {view === 'contact' && <Feedback />}
-      </main>
+      <div className="container shell-body">
+        <Sidebar view={view} open={menuOpen} onNavigate={navigate} onClose={() => setMenuOpen(false)} />
+
+        <main id="main" className="main-area">
+          {view === 'dashboard' && (
+            <>
+              <VaultSummary onNavigate={navigate} />
+              <Dashboard
+                stats={stats}
+                history={history}
+                onNavigate={navigate}
+                onClearHistory={handleClearHistory}
+              />
+            </>
+          )}
+          {view === 'vault' && <Vault onNavigate={navigate} />}
+          {view === 'login' && <Login onNavigate={navigate} />}
+          {view === 'logs' && <Logs onNavigate={navigate} />}
+          {view === 'privacy' && <Privacy onNavigate={navigate} />}
+          {view === 'encrypt' && (
+            <EncryptPanel onActivity={recordActivity} onSendToDecrypt={handleSendToDecrypt} />
+          )}
+          {view === 'decrypt' && (
+            <DecryptPanel preset={preset} onActivity={recordActivity} onNavigate={navigate} />
+          )}
+          {view === 'visualizer' && <Visualizer />}
+          {view === 'learn' && <Learn />}
+          {view === 'demo' && <Demo onNavigate={navigate} />}
+          {view === 'compare' && <Compare />}
+          {view === 'faq' && <Faq />}
+          {view === 'about' && <About onNavigate={navigate} />}
+          {view === 'contact' && <Feedback />}
+        </main>
+      </div>
 
       <Footer onNavigate={navigate} />
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <Shell />
+    </AuthProvider>
   );
 }
