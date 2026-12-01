@@ -341,12 +341,13 @@ try {
     });
   }
 
-  const stored = walk(DATA_DIR);
-  const leaks = stored.filter((path) => {
+  const storedPaths = walk(DATA_DIR);
+  const leaks = storedPaths.filter((path) => {
     const buffer = readFileSync(path);
     return buffer.includes(Buffer.from('TOP-SECRET-MARKER'));
   });
   equal(leaks.length, 0, 'no file on disk contains the plaintext marker');
+  ok(storedPaths.some((path) => path.includes('blobs')), 'ciphertext blobs are written to the data directory');
   ok(
     !readFileSync(join(DATA_DIR, 'db.json'), 'utf8').includes(fileKey),
     'the database never stores the file key',
