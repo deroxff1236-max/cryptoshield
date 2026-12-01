@@ -248,7 +248,7 @@ export default function DecryptFile({ onNavigate }) {
                     id={`key-${file.id}`}
                     className="input input--sm mono"
                     type="password"
-                    placeholder="PASS KEY (more than 8 characters)"
+                    placeholder="PASS KEY (at least 8 characters)"
                     autoComplete="off"
                     spellCheck="false"
                     aria-label={`PASS KEY for ${file.name}`}

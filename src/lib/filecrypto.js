@@ -9,7 +9,7 @@
 import { base64ToBytes, bytesToBase64 } from './encoding.js';
 
 export const MAX_FILE_BYTES = 40 * 1024 * 1024;
-export const PASS_KEY_MIN_LENGTH = 9;
+export const PASS_KEY_MIN_LENGTH = 8;
 const PBKDF2_ITERATIONS = 210000;
 const IV_BYTES = 12;
 const SALT_BYTES = 16;
@@ -34,14 +34,14 @@ const EXT_KINDS = {
 
 /**
  * A PASS KEY accepts any characters — letters, digits, symbols, spaces or
- * non-ASCII text. The only rule is that it must be longer than 8 characters.
+ * non-ASCII text. The only rule is that it must be at least 8 characters.
  * Returns an empty string when the value is usable, otherwise a message.
  */
 export function validatePassKey(value) {
   const passKey = String(value ?? '');
   if (passKey.length === 0) return 'Type a PASS KEY first.';
   if (passKey.length < PASS_KEY_MIN_LENGTH) {
-    return `Your PASS KEY must be more than 8 characters (${passKey.length} typed, 9 needed).`;
+    return `Your PASS KEY must be at least 8 characters (${passKey.length} typed, 8 needed).`;
   }
   return '';
 }
