@@ -9,7 +9,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "start": "node server/index.js",
-    "test": "node scripts/test-ciphers.js",
+    "test": "node scripts/test-ciphers.js && node scripts/test-vault.js",
     "check": "npm test && npm run build"
   },
   "engines": {
