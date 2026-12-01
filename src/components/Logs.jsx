@@ -89,8 +89,8 @@ export default function Logs({ onNavigate }) {
           <p className="eyebrow">Account activity</p>
           <h1 className="section-title">Activity logs</h1>
           <p className="section-sub">
-            Every security-relevant event on your account, newest first. Details never include file keys,
-            passphrases or plaintext.
+            Every security-relevant event on your account, newest first. Details never include your PASS KEY
+            or plaintext.
           </p>
         </div>
         <button type="button" className="btn btn--ghost btn--sm" onClick={load} disabled={loading}>
