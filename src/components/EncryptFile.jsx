@@ -195,13 +195,13 @@ export default function EncryptFile({ onNavigate }) {
               </button>
             </div>
             <p className="field-foot" id="vault-pass-key-help">
-              Any characters you like — letters, numbers, symbols or spaces — as long as it is longer than 8
+              Any characters you like — letters, numbers, symbols or spaces — as long as it is at least 8
               characters. It is stretched with PBKDF2-SHA256 (210 000 iterations) and a random 16-byte salt, and it
               never leaves this device.
             </p>
             <p className="field-foot">
-              {passKey.length} character{passKey.length === 1 ? '' : 's'} typed · needs more than 8 · remember it,
-              because there is no reset.
+              {passKey.length} character{passKey.length === 1 ? '' : 's'} typed · at least 8 characters · remember
+              it, because there is no reset.
             </p>
           </div>
         </section>

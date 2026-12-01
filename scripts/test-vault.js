@@ -233,7 +233,8 @@ try {
   console.log('\nPASS KEY rules');
 
   ok(validatePassKey('') !== '', 'an empty PASS KEY is rejected');
-  ok(validatePassKey('12345678') !== '', 'an 8-character PASS KEY is rejected (must be longer than 8)');
+  ok(validatePassKey('1234567') !== '', 'a 7-character PASS KEY is rejected (minimum is 8)');
+  equal(validatePassKey('12345678'), '', 'an 8-character PASS KEY is accepted (minimum 8)');
   equal(validatePassKey('123456789'), '', 'a 9-character PASS KEY is accepted');
   equal(validatePassKey('!@#$%^&*()_+'), '', 'symbols are accepted in a PASS KEY');
   equal(validatePassKey('pass key with spaces 2026'), '', 'spaces are accepted in a PASS KEY');

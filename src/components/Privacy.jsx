@@ -26,7 +26,7 @@ const SECTIONS = [
     items: [
       'Files are encrypted with AES-256-GCM in the browser before upload; the server receives ciphertext only.',
       'A fresh random 96-bit IV is generated for every file, and the 128-bit GCM tag detects tampering.',
-      'Your PASS KEY accepts any characters as long as it is longer than 8 characters; it is stretched with PBKDF2-SHA256 (210 000 iterations) and a random 16-byte salt to derive the AES-256 key.',
+      'Your PASS KEY accepts any characters as long as it is at least 8 characters; it is stretched with PBKDF2-SHA256 (210 000 iterations) and a random 16-byte salt to derive the AES-256 key.',
       'On download the browser verifies the SHA-256 checksum of the stored ciphertext before decrypting.',
       'Because the PASS KEY never reaches the server, losing it means the file cannot be recovered — there is no reset or recovery process.',
     ],
