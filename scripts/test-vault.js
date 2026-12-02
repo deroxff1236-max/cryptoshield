@@ -126,7 +126,7 @@ try {
   console.log('\nvault api');
 
   const email = `ada.${Date.now()}@example.com`;
-  const password = 'correct-horse-battery';
+  const password = 'correct-horse-battery1';
   const signup = await register('Ada Lovelace', email, password);
   equal(signup.status, 201, 'register creates an account');
   equal(signup.payload.user?.email, email, 'register returns the account email');
