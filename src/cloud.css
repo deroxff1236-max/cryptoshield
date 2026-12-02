@@ -470,3 +470,83 @@
     text-align: left;
   }
 }
+
+/* ------------------------------------------------- auth hardening -- */
+
+.cloud-history-detail {
+  margin: 2px 0 0;
+  font-size: 0.76rem;
+  line-height: 1.35;
+  color: var(--muted, #8ea0b8);
+  overflow-wrap: anywhere;
+}
+
+.auth-password {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.auth-password .input {
+  padding-right: 44px;
+}
+
+.auth-eye {
+  position: absolute;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted, #93a7c4);
+  cursor: pointer;
+}
+
+.auth-eye:hover,
+.auth-eye:focus-visible {
+  color: var(--neon, #38f8c4);
+  background: rgba(56, 248, 196, 0.1);
+  outline: none;
+}
+
+.pw-meter {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  margin: 8px 0 6px;
+}
+
+.pw-bar {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(140, 168, 204, 0.22);
+}
+
+.pw-bar.is-danger {
+  background: #ff6b81;
+}
+
+.pw-bar.is-warn {
+  background: #ffc46b;
+}
+
+.pw-bar.is-ok {
+  background: var(--neon, #38f8c4);
+}
+
+.pw-req {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: #ffb3bf;
+}
+
+.log-flag {
+  color: #ffc46b;
+  font-weight: 600;
+}

@@ -22,7 +22,7 @@ import Feedback from './components/Feedback.jsx';
 import Account from './components/Account.jsx';
 import ResetPassword from './components/ResetPassword.jsx';
 import { AuthProvider, useAuth } from './lib/auth.jsx';
-import { recordEncryption } from './lib/cloud.js';
+import { recordEncryption, recordLog } from './lib/cloud.js';
 import { VIEW_IDS } from './nav.js';
 import './cloud.css';
 import {
@@ -84,15 +84,28 @@ function Shell() {
       });
       setHistory((prev) => addHistoryEntry(prev, { algorithm, mode, preview, length }));
 
-      // Signed-in Supabase accounts also keep cloud history. Only metadata plus
-      // the AES ciphertext is sent — never the plaintext and never the PASS KEY.
+      // Signed-in Supabase accounts also keep cloud history and an activity log.
+      // Only metadata plus the AES ciphertext is sent — never the plaintext and
+      // never the PASS KEY.
       if (isSupabase && user?.id) {
+        const operation = decrypted ? 'decrypt' : 'encrypt';
         recordEncryption({
           userId: user.id,
           algorithm,
-          operationType: decrypted ? 'decrypt' : 'encrypt',
+          operationType: operation,
           encryptedOutput: algorithm === 'aes' ? preview : null,
+          details: { algorithm, mode: 'message' },
+          inputLength: length,
+          outputLength: length,
+          source: 'message',
         }).catch((error) => console.warn('[cloud] history not saved:', error.message));
+
+        void recordLog({
+          userId: user.id,
+          action: operation,
+          detail: `${algorithmLabel(algorithm)} · ${length} characters`,
+          context: { algorithm, mode: 'message' },
+        });
       }
     },
     [isSupabase, user],

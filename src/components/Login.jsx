@@ -1,16 +1,44 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Icon from './Icon.jsx';
 import { useAuth } from '../lib/auth.jsx';
+import { PASSWORD_MIN, evaluatePassword, passwordsMatch } from '../lib/passwordPolicy.js';
+import { clearFailures, formatWait, lockState, recordFailure } from '../lib/loginThrottle.js';
 
-const MIN_PASSWORD = 8;
+const RESEND_MS = 60 * 1000;
+const STRENGTH_TONE = ['danger', 'danger', 'warn', 'ok', 'ok'];
 
 export default function Login({ onNavigate }) {
   const { user, ready, isSupabase, signIn, signUp, logout, requestPasswordReset } = useAuth();
   const [mode, setMode] = useState('signin');
-  const [form, setForm] = useState({ name: '', email: '', password: '' });
+  const [form, setForm] = useState({ name: '', email: '', password: '', confirm: '' });
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [reveal, setReveal] = useState(false);
+  const [lockUntil, setLockUntil] = useState(0);
+  const [resendAt, setResendAt] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+
+  const policy = useMemo(() => evaluatePassword(form.password), [form.password]);
+  const remaining = Math.max(0, lockUntil - now);
+  const resendIn = Math.max(0, resendAt - now);
+
+  // One shared ticker drives the lockout and resend countdowns.
+  useEffect(() => {
+    if (!lockUntil && !resendAt) return undefined;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [lockUntil, resendAt]);
+
+  // A lock is remembered per email address in this browser.
+  useEffect(() => {
+    if (!form.email.trim()) {
+      setLockUntil(0);
+      return;
+    }
+    const state = lockState(form.email);
+    if (state.locked) setLockUntil(Date.now() + state.retryAfterMs);
+  }, [form.email]);
 
   const update = (field) => (event) => {
     setForm((prev) => ({ ...prev, [field]: event.target.value }));
@@ -20,6 +48,7 @@ export default function Login({ onNavigate }) {
     setMode(next);
     setError('');
     setNotice('');
+    setReveal(false);
   }
 
   async function submit(event) {
@@ -27,16 +56,20 @@ export default function Login({ onNavigate }) {
     setError('');
     setNotice('');
 
+    const email = form.email.trim();
+
     if (mode === 'forgot') {
-      if (!form.email.trim()) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
         setError('Enter the email address for your account.');
         return;
       }
+      if (resendIn > 0) return;
       setBusy(true);
       try {
-        await requestPasswordReset(form.email);
+        await requestPasswordReset(email);
+        setResendAt(Date.now() + RESEND_MS);
         setNotice(
-          'If that email has an account, a password reset link is on its way. Open the link to choose a new password.',
+          'If that email has an account, a reset link is on its way. The link expires shortly, so open it on this device and choose a new password.',
         );
       } catch (err) {
         setError(err.message || 'Could not send the reset email. Please try again.');
@@ -46,16 +79,35 @@ export default function Login({ onNavigate }) {
       return;
     }
 
-    if (mode === 'signup' && form.password.length < MIN_PASSWORD) {
-      setError(`Choose a password with at least ${MIN_PASSWORD} characters.`);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+      setError('Enter a valid email address.');
+      return;
+    }
+
+    if (mode === 'signup') {
+      if (!policy.ok) {
+        setError(policy.issues[0] || `Choose a stronger password with at least ${PASSWORD_MIN} characters.`);
+        return;
+      }
+      if (!passwordsMatch(form.password, form.confirm)) {
+        setError('The two passwords do not match.');
+        return;
+      }
+    } else if (!form.password) {
+      setError('Enter your password.');
+      return;
+    }
+
+    if (remaining > 0) {
+      setError(`Too many failed attempts. Try again in ${formatWait(remaining)}.`);
       return;
     }
 
     setBusy(true);
     try {
       if (mode === 'signup') {
-        const result = await signUp(form);
-        setForm({ name: '', email: '', password: '' });
+        const result = await signUp({ name: form.name.trim(), email, password: form.password });
+        setForm({ name: '', email: '', password: '', confirm: '' });
         if (result?.needsConfirmation) {
           setNotice('Account created. Check your inbox for the confirmation link, then sign in.');
           setMode('signin');
@@ -63,12 +115,28 @@ export default function Login({ onNavigate }) {
           onNavigate?.('account');
         }
       } else {
-        await signIn({ email: form.email, password: form.password });
-        setForm({ name: '', email: '', password: '' });
+        await signIn({ email, password: form.password });
+        clearFailures(email);
+        setLockUntil(0);
+        setForm({ name: '', email: '', password: '', confirm: '' });
         onNavigate?.('account');
       }
     } catch (err) {
-      setError(err.message || 'Something went wrong. Please try again.');
+      const message = err.message || 'Something went wrong. Please try again.';
+      if (mode === 'signin') {
+        const next = recordFailure(email);
+        if (next.locked) {
+          setLockUntil(Date.now() + next.retryAfterMs);
+          setError(
+            `Too many failed attempts. Sign-in is paused for ${formatWait(next.retryAfterMs)}. Use “Forgot your password?” if you need to reset it.`,
+          );
+        } else {
+          const left = Math.max(0, 5 - next.attempts);
+          setError(`${message} ${left} attempt${left === 1 ? '' : 's'} left before a short pause.`);
+        }
+      } else {
+        setError(message);
+      }
     } finally {
       setBusy(false);
     }
@@ -134,8 +202,8 @@ export default function Login({ onNavigate }) {
         <h1 className="section-title">{title}</h1>
         <p className="section-sub">
           {mode === 'forgot'
-            ? 'Enter your account email and we will send you a secure link to set a new password.'
-            : 'An account gives you a private vault for encrypted files plus your own encryption history. Files are encrypted in your browser before upload, so the server only ever stores ciphertext.'}
+            ? 'Enter your account email and we will send you a secure, time-limited link to set a new password.'
+            : 'An account gives you a private vault for encrypted files plus your own encryption history and activity log. Files are encrypted in your browser before upload, so the server only ever stores ciphertext.'}
         </p>
 
         {mode !== 'forgot' && (
@@ -189,6 +257,7 @@ export default function Login({ onNavigate }) {
               className="input"
               type="email"
               autoComplete="email"
+              inputMode="email"
               placeholder="you@example.com"
               value={form.email}
               onChange={update('email')}
@@ -201,22 +270,79 @@ export default function Login({ onNavigate }) {
               <label className="label" htmlFor="login-password">
                 Password
               </label>
-              <input
-                id="login-password"
-                className="input"
-                type="password"
-                autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                placeholder="At least 8 characters"
-                value={form.password}
-                onChange={update('password')}
-                minLength={MIN_PASSWORD}
-                required
-              />
+              <div className="auth-password">
+                <input
+                  id="login-password"
+                  className="input"
+                  type={reveal ? 'text' : 'password'}
+                  autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                  placeholder={`At least ${PASSWORD_MIN} characters`}
+                  value={form.password}
+                  onChange={update('password')}
+                  minLength={PASSWORD_MIN}
+                  required
+                />
+                <button
+                  type="button"
+                  className="auth-eye"
+                  onClick={() => setReveal((prev) => !prev)}
+                  aria-label={reveal ? 'Hide password' : 'Show password'}
+                  aria-pressed={reveal}
+                >
+                  <Icon name={reveal ? 'unlock' : 'lock'} size={16} />
+                </button>
+              </div>
+
+              {mode === 'signup' && form.password && (
+                <>
+                  <div className="pw-meter" aria-hidden="true">
+                    {[0, 1, 2, 3].map((index) => (
+                      <span
+                        key={index}
+                        className={`pw-bar${index < policy.score ? ` is-${STRENGTH_TONE[policy.score]}` : ''}`}
+                      />
+                    ))}
+                  </div>
+                  <p className="field-foot">
+                    Strength: <strong>{policy.label}</strong>
+                    {policy.advice ? ` — ${policy.advice}` : ''}
+                  </p>
+                  {!policy.ok && (
+                    <ul className="pw-req">
+                      {policy.issues.map((issue) => (
+                        <li key={issue}>{issue}</li>
+                      ))}
+                    </ul>
+                  )}
+                </>
+              )}
+
               <p className="field-foot">
                 {isSupabase
                   ? 'Handled by Supabase Auth — this app never receives or stores your password.'
                   : 'Stored as a salted scrypt hash — never in plain text.'}
               </p>
+            </div>
+          )}
+
+          {mode === 'signup' && (
+            <div className="field">
+              <label className="label" htmlFor="login-confirm">
+                Confirm password
+              </label>
+              <input
+                id="login-confirm"
+                className="input"
+                type={reveal ? 'text' : 'password'}
+                autoComplete="new-password"
+                placeholder="Repeat your password"
+                value={form.confirm}
+                onChange={update('confirm')}
+                required
+              />
+              {form.confirm && !passwordsMatch(form.password, form.confirm) && (
+                <p className="field-error">The two passwords do not match.</p>
+              )}
             </div>
           )}
 
@@ -234,14 +360,22 @@ export default function Login({ onNavigate }) {
             </p>
           )}
 
-          <button type="submit" className="btn btn--primary auth-submit" disabled={busy}>
+          <button
+            type="submit"
+            className="btn btn--primary auth-submit"
+            disabled={busy || (mode === 'forgot' && resendIn > 0) || (mode === 'signin' && remaining > 0)}
+          >
             {busy
               ? 'Please wait…'
               : mode === 'signup'
                 ? 'Create account'
                 : mode === 'forgot'
-                  ? 'Send reset link'
-                  : 'Sign in'}
+                  ? resendIn > 0
+                    ? `Resend in ${formatWait(resendIn)}`
+                    : 'Send reset link'
+                  : remaining > 0
+                    ? `Try again in ${formatWait(remaining)}`
+                    : 'Sign in'}
           </button>
         </form>
 
@@ -252,15 +386,22 @@ export default function Login({ onNavigate }) {
         )}
 
         {mode === 'forgot' && (
-          <button type="button" className="auth-link" onClick={() => switchMode('signin')}>
-            Back to sign in
-          </button>
+          <>
+            <button type="button" className="auth-link" onClick={() => switchMode('signin')}>
+              Back to sign in
+            </button>
+            <p className="auth-note">
+              {isSupabase
+                ? 'Reset emails are sent by Supabase Auth. If nothing arrives within a few minutes, check spam or ask the site owner to confirm email delivery is enabled.'
+                : 'Password reset emails need Supabase. Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in Settings → Environment variables, then run supabase/schema.sql. Until then, sign in with your existing password.'}
+            </p>
+          </>
         )}
 
         <p className="auth-note">
           {isSupabase
-            ? 'Sessions are managed by Supabase Auth and stored in this browser. No tracking, no third-party sign-in.'
-            : 'Sessions use an httpOnly cookie that expires after seven days. Connect Supabase to enable email confirmation and password reset emails.'}
+            ? 'Sessions are managed by Supabase Auth and stored in this browser. Repeated failed sign-ins are paused automatically.'
+            : 'Sessions use an httpOnly cookie that expires after seven days. Repeated failed sign-ins are paused automatically.'}
         </p>
       </div>
 
