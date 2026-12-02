@@ -144,9 +144,13 @@ ok(
 );
 ok(/check \(char_length\(detail\) <= 300\)/.test(schema), 'log details are length limited');
 ok(/revoke all on public\.activity_logs from anon/.test(schema), 'anonymous users cannot read logs');
+const logsTable = (() => {
+  const start = schema.indexOf('create table if not exists public.activity_logs');
+  return start === -1 ? '' : schema.slice(start, schema.indexOf(');', start) + 2);
+})();
 ok(
-  !/create table[^;]*activity_logs[^;]*\b(message|plaintext|pass_key|key)\b/i.test(schema),
-  'the log table has no message or key column',
+  !/^\s*(message|plaintext|pass_key|password|secret|ciphertext)\b/mi.test(logsTable),
+  'the log table has no message, ciphertext or key column',
 );
 
 console.log('\nLog metadata helpers');
