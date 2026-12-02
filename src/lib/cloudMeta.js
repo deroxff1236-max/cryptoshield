@@ -7,6 +7,10 @@
 
 export const HISTORY_LIMIT = 50;
 export const OUTPUT_LIMIT = 4000;
+export const MESSAGE_LIMIT = 100;
+export const CIPHERTEXT_LIMIT = 8000;
+export const IV_LIMIT = 64;
+export const LABEL_LIMIT = 120;
 export const LOG_LIMIT = 150;
 export const DETAIL_LIMIT = 300;
 export const FILE_NAME_LIMIT = 200;
@@ -17,6 +21,8 @@ export const HISTORY_COLUMNS =
   'id, user_id, algorithm, operation_type, encrypted_output, details, input_length, output_length, source, file_name, kind, created_at';
 
 export const LOG_COLUMNS = 'id, user_id, action, detail, severity, context, created_at';
+
+export const MESSAGE_COLUMNS = 'id, user_id, label, algorithm, ciphertext, iv, created_at';
 
 export const ALGORITHM_LABELS = {
   caesar: 'Caesar Cipher',
@@ -65,6 +71,31 @@ export function safeOutput(value) {
   const trimmed = value.trim();
   if (!trimmed) return null;
   return trimmed.slice(0, OUTPUT_LIMIT);
+}
+
+/** Saved ciphertext for the encrypted_messages table. Never plaintext. */
+export function safeCiphertext(value) {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  return trimmed.slice(0, CIPHERTEXT_LIMIT);
+}
+
+/**
+ * The AES-GCM IV is public data, not a secret: it is stored so the ciphertext can
+ * be decrypted again, and it is useless without the user's PASS KEY.
+ */
+export function safeIv(value) {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (!/^[A-Za-z0-9+/=_-]+$/.test(trimmed)) return null;
+  return trimmed.slice(0, IV_LIMIT);
+}
+
+/** A short user caption for a saved ciphertext — never the message body. */
+export function safeLabel(value) {
+  return safeDetail(value).slice(0, LABEL_LIMIT);
 }
 
 export function normalizeAction(value) {

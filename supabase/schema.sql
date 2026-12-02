@@ -284,3 +284,75 @@ $$;
 revoke all on function public.touch_profile() from public;
 revoke all on function public.touch_profile() from anon;
 grant execute on function public.touch_profile() to authenticated;
+
+-- ============================================================================
+-- Revision 3 — encrypted_messages
+--
+-- A saved ciphertext library for the signed-in user: the ciphertext produced by
+-- the encrypt panel, the algorithm that produced it and (for AES-GCM) the public
+-- initialisation vector needed to decrypt it again.
+--
+-- Privacy rules, enforced by the column set itself:
+--  * there is no plaintext column and no key column, by design;
+--  * the IV is public data (it is not a secret and is useless without the key);
+--  * `label` is a short user caption, not the message body.
+-- Row Level Security restricts every statement to the owning user.
+-- ============================================================================
+
+create table if not exists public.encrypted_messages (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  label text not null default '',
+  algorithm text not null,
+  ciphertext text not null,
+  iv text,
+  created_at timestamptz not null default now()
+);
+
+alter table public.encrypted_messages
+  drop constraint if exists encrypted_messages_label_size;
+alter table public.encrypted_messages
+  add constraint encrypted_messages_label_size
+  check (char_length(label) <= 120);
+
+alter table public.encrypted_messages
+  drop constraint if exists encrypted_messages_algorithm_size;
+alter table public.encrypted_messages
+  add constraint encrypted_messages_algorithm_size
+  check (char_length(algorithm) between 1 and 60);
+
+alter table public.encrypted_messages
+  drop constraint if exists encrypted_messages_ciphertext_size;
+alter table public.encrypted_messages
+  add constraint encrypted_messages_ciphertext_size
+  check (char_length(ciphertext) between 1 and 8000);
+
+alter table public.encrypted_messages
+  drop constraint if exists encrypted_messages_iv_size;
+alter table public.encrypted_messages
+  add constraint encrypted_messages_iv_size
+  check (iv is null or char_length(iv) <= 64);
+
+create index if not exists encrypted_messages_user_created_idx
+  on public.encrypted_messages (user_id, created_at desc);
+
+alter table public.encrypted_messages enable row level security;
+
+drop policy if exists "messages select own" on public.encrypted_messages;
+create policy "messages select own" on public.encrypted_messages
+  for select to authenticated using (auth.uid() = user_id);
+
+drop policy if exists "messages insert own" on public.encrypted_messages;
+create policy "messages insert own" on public.encrypted_messages
+  for insert to authenticated with check (auth.uid() = user_id);
+
+drop policy if exists "messages delete own" on public.encrypted_messages;
+create policy "messages delete own" on public.encrypted_messages
+  for delete to authenticated using (auth.uid() = user_id);
+
+-- No update policy: a saved ciphertext is immutable once written.
+
+grant select, insert, delete on public.encrypted_messages to authenticated;
+revoke all on public.encrypted_messages from anon;
+revoke update on public.encrypted_messages from authenticated;
+revoke truncate on public.encrypted_messages from authenticated;
