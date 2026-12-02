@@ -15,16 +15,22 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  CIPHERTEXT_LIMIT,
+  IV_LIMIT,
   LOG_COLUMNS,
+  MESSAGE_COLUMNS,
   OUTPUT_LIMIT,
   algorithmLabel,
   describeSupabaseError,
   normalizeAction,
   normalizeOperation,
   normalizeSeverity,
+  safeCiphertext,
   safeContext,
   safeDetail,
   safeFileName,
+  safeIv,
+  safeLabel,
   safeOutput,
   summarizeAlgorithms,
 } from '../src/lib/cloudMeta.js';
@@ -170,6 +176,47 @@ ok(!('message' in safe), 'a message is never copied into log context');
 equal(safeFileName('report.pdf'), 'report.pdf', 'file names are kept');
 equal(safeFileName('   '), null, 'blank file names are dropped');
 ok(!/plaintext|message,/.test(LOG_COLUMNS), 'history select list asks for no message column');
+
+console.log('\nSaved encrypted messages');
+ok(
+  /create table if not exists public\.encrypted_messages/i.test(schema),
+  'defines public.encrypted_messages',
+);
+ok(
+  /alter table public\.encrypted_messages enable row level security/i.test(schema),
+  'enables row level security on encrypted_messages',
+);
+for (const policy of ['messages select own', 'messages insert own', 'messages delete own']) {
+  ok(schema.includes(policy), `encrypted_messages has the "${policy}" policy`);
+}
+ok(
+  /create policy "messages select own"[\s\S]{0,200}auth\.uid\(\) = user_id/i.test(schema),
+  'saved messages are scoped to the owning user',
+);
+ok(/revoke all on public\.encrypted_messages from anon/.test(schema), 'anonymous users cannot read saved messages');
+
+const messagesTable = (() => {
+  const start = schema.indexOf('create table if not exists public.encrypted_messages');
+  return start === -1 ? '' : schema.slice(start, schema.indexOf(');', start) + 2);
+})();
+ok(
+  !/^\s*(message|plaintext|pass_key|password|secret|key)\b/mi.test(messagesTable),
+  'the saved-message table has no plaintext message or key column',
+);
+
+equal(safeCiphertext('  QUJD  '), 'QUJD', 'saved ciphertext is trimmed');
+equal(safeCiphertext('   '), null, 'blank ciphertext is not saved');
+equal(
+  safeCiphertext('x'.repeat(CIPHERTEXT_LIMIT + 20)).length,
+  CIPHERTEXT_LIMIT,
+  'saved ciphertext respects the column limit',
+);
+equal(safeIv('AAAA+BBB/CC=='), 'AAAA+BBB/CC==', 'a base64 IV is kept');
+equal(safeIv('not base64!!'), null, 'a malformed IV is rejected');
+equal(safeIv('x'.repeat(IV_LIMIT + 10)).length, IV_LIMIT, 'the IV is bounded');
+equal(safeLabel('  Team update  '), 'Team update', 'the label is trimmed');
+equal(safeLabel(''), '', 'an empty label is allowed');
+ok(!/plaintext|pass_key|password/.test(MESSAGE_COLUMNS), 'the saved-message select list asks for no secret column');
 
 console.log(`\n${passed} passed, ${failures.length} failed`);
 if (failures.length) {

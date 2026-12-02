@@ -550,3 +550,28 @@
   color: #ffc46b;
   font-weight: 600;
 }
+
+/* ---- Saved encrypted messages (encrypted_messages table) ---- */
+.save-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  margin-top: 0.9rem;
+}
+
+.save-row .input {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.saved-panel {
+  margin-top: 1.4rem;
+}
+
+.saved-actions {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  margin-top: 0.45rem;
+}
