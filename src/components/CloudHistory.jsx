@@ -18,6 +18,21 @@ export function formatWhen(value) {
   return Number.isNaN(date.getTime()) ? '—' : DATE_FORMAT.format(date);
 }
 
+/**
+ * One line of non-sensitive detail stored with the operation: where it came
+ * from, its size and (for files) the file name and kind.
+ */
+export function describeEntry(entry = {}) {
+  const isFile = entry.source === 'file';
+  const unit = isFile ? 'bytes' : 'chars';
+  const bits = [isFile ? 'File' : 'Message'];
+  if (entry.file_name) bits.push(String(entry.file_name));
+  if (entry.kind) bits.push(String(entry.kind));
+  if (Number.isFinite(entry.input_length)) bits.push(`${entry.input_length} ${unit} in`);
+  if (Number.isFinite(entry.output_length)) bits.push(`${entry.output_length} ${unit} out`);
+  return bits.join(' · ');
+}
+
 export default function CloudHistory({
   entries = [],
   loading = false,
@@ -53,6 +68,7 @@ export default function CloudHistory({
                 <div className="cloud-history-main">
                   <strong>{entry.algorithm}</strong>
                   <small>{formatWhen(entry.created_at)}</small>
+                  <p className="cloud-history-detail">{describeEntry(entry)}</p>
                 </div>
                 {onDelete && (
                   <button

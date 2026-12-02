@@ -189,7 +189,9 @@ function cleanName(value) {
 function cleanPassword(value) {
   const password = String(value || '');
   if (password.length < 8) throw new HttpError(400, 'Use a password with at least 8 characters.');
-  if (password.length > 200) throw new HttpError(400, 'That password is too long.');
+  if (password.length > 128) throw new HttpError(400, 'Use a password with at most 128 characters.');
+  if (!/[A-Za-z]/.test(password)) throw new HttpError(400, 'Your password must include at least one letter.');
+  if (!/[0-9]/.test(password)) throw new HttpError(400, 'Your password must include at least one number.');
   return password;
 }
 
