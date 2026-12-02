@@ -88,7 +88,7 @@ export default function Account({ onNavigate }) {
           <h1 className="section-title">Sign in to open your dashboard</h1>
           <p className="section-sub">
             Your dashboard shows your encryption and decryption totals, recent history and algorithm usage. The
-            encryption and QR tools themselves stay free to use without an account.
+            encryption tools themselves stay free to use without an account.
           </p>
         </div>
         <div className="vault-cta-actions">
@@ -129,9 +129,9 @@ export default function Account({ onNavigate }) {
               <Icon name="lock" size={16} />
               Encrypt a message
             </button>
-            <button type="button" className="btn btn--ghost btn--sm" onClick={() => onNavigate?.('qr')}>
-              <Icon name="qr" size={16} />
-              QR generator
+            <button type="button" className="btn btn--ghost btn--sm" onClick={() => onNavigate?.('history')}>
+              <Icon name="history" size={16} />
+              Full history
             </button>
             <button type="button" className="btn btn--ghost btn--sm" onClick={load} disabled={loading}>
               <Icon name="refresh" size={16} />

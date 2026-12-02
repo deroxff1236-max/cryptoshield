@@ -20,7 +20,6 @@ import Faq from './components/Faq.jsx';
 import About from './components/About.jsx';
 import Feedback from './components/Feedback.jsx';
 import Account from './components/Account.jsx';
-import QrGenerator from './components/QrGenerator.jsx';
 import ResetPassword from './components/ResetPassword.jsx';
 import { AuthProvider, useAuth } from './lib/auth.jsx';
 import { recordEncryption } from './lib/cloud.js';
@@ -153,7 +152,6 @@ function Shell() {
           {view === 'login' && <Login onNavigate={navigate} />}
           {view === 'reset-password' && <ResetPassword onNavigate={navigate} />}
           {view === 'account' && <Account onNavigate={navigate} />}
-          {view === 'qr' && <QrGenerator onNavigate={navigate} />}
           {view === 'logs' && <Logs onNavigate={navigate} />}
           {view === 'privacy' && <Privacy onNavigate={navigate} />}
           {view === 'encrypt' && (

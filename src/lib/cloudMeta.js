@@ -12,14 +12,13 @@ export const ALGORITHM_LABELS = {
   caesar: 'Caesar Cipher',
   vigenere: 'Vigenère Cipher',
   aes: 'AES-256-GCM',
-  qr: 'QR Generator',
 };
 
 /** Maps any internal operation wording onto the stored vocabulary. */
 export function normalizeOperation(value) {
   const raw = String(value || '').toLowerCase();
   if (raw === 'decrypt' || raw === 'decrypted' || raw === 'decryption') return 'decrypt';
-  if (raw === 'generate' || raw === 'generated' || raw === 'qr') return 'generate';
+  if (raw === 'generate' || raw === 'generated') return 'generate';
   return 'encrypt';
 }
 

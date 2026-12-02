@@ -5,7 +5,6 @@ export const NAV_GROUPS = [
       { id: 'dashboard', label: 'Dashboard', icon: 'shield' },
       { id: 'encrypt', label: 'Encrypt Message', icon: 'lock' },
       { id: 'decrypt', label: 'Decrypt Message', icon: 'unlock' },
-      { id: 'qr', label: 'QR Generator', icon: 'qr' },
       { id: 'visualizer', label: 'Visualizer', icon: 'spark' },
     ],
   },

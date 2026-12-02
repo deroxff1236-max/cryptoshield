@@ -7,7 +7,6 @@ import Icon from './Icon.jsx';
 const OPERATION = {
   encrypt: { label: 'Encrypted', icon: 'lock', tone: 'blue' },
   decrypt: { label: 'Decrypted', icon: 'unlock', tone: 'violet' },
-  generate: { label: 'QR generated', icon: 'qr', tone: 'green' },
 };
 
 const DATE_FORMAT = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
