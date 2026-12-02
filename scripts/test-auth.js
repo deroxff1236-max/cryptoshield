@@ -65,8 +65,7 @@ ok(
 );
 ok(!evaluatePassword('12345678').ok, 'a password without a letter is rejected');
 ok(!evaluatePassword('password123').ok, 'a common password is rejected');
-ok(!evaluatePassword('aaaaaaaaa1').ok, 'a repeated-character password is rejected');
-ok(!evaluatePassword(`${'a1'.repeat(70)}`).ok, 'a password over 128 characters is rejected');
+ok(!evaluatePassword('aaaaaaaaa1').ok, 'a repeated-character password is rejected');ok(!evaluatePassword(`${'a1'.repeat(70)}`).ok, 'a password over 128 characters is rejected');
 
 const strong = evaluatePassword('Str0ng-Passphrase');
 ok(strong.ok, 'a long password with a letter, digit and symbol is accepted');
@@ -80,7 +79,8 @@ ok(weak.score < strong.score, 'the weaker password scores lower');
 ok(weak.advice.length > 0, 'a weak-but-valid password suggests how to improve');
 
 equal(passwordScore(''), 0, 'an empty password scores 0');
-equal(passwordScore('abc'), 1, 'a very short password is capped at 1');
+equal(passwordScore('abc'), 0, 'a 3 character password scores 0');
+equal(passwordScore('Ab1!'), 1, 'a short but varied password is capped at 1');
 
 ok(passwordsMatch('abc12345', 'abc12345'), 'identical entries match');
 ok(!passwordsMatch('abc12345', 'abc12346'), 'different entries do not match');

@@ -61,7 +61,9 @@ export function evaluatePassword(password) {
   if (!/[A-Za-z]/.test(value)) issues.push('Include at least one letter.');
   if (!/[0-9]/.test(value)) issues.push('Include at least one number.');
   if (COMMON.has(value.toLowerCase())) issues.push('That password is too common. Choose something unique.');
-  if (/^(.)\1+$/.test(value)) issues.push('Avoid repeating the same character.');
+  // Fewer than three distinct characters means the password is effectively
+  // repeated filler ("aaaaaaa1"), even when it satisfies the length rule.
+  if (value.length > 0 && new Set(value).size < 3) issues.push('Avoid repeating the same characters.');
 
   const score = passwordScore(value);
   return {
