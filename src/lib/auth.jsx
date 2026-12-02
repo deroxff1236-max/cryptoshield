@@ -12,7 +12,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api, setAccessToken } from './api.js';
 import { getSupabase, loadSupabaseConfig } from './supabase.js';
-import { ensureProfile } from './cloud.js';
+import { ensureProfile, recordLog } from './cloud.js';
 
 const AuthContext = createContext(null);
 
@@ -120,6 +120,15 @@ export function AuthProvider({ children }) {
         setAccessToken(data.session?.access_token ?? null);
         setUser(fromSupabase(data.user));
         if (data.user) ensureProfile(data.user).catch(() => {});
+        if (data.user) {
+          void recordLog({
+            userId: data.user.id,
+            action: 'login',
+            detail: `Signed in with ${cleanEmail}`,
+            severity: 'success',
+            context: { mode: 'supabase' },
+          });
+        }
         return fromSupabase(data.user);
       }
       const data = await api.login({ email: cleanEmail, password });
@@ -149,6 +158,15 @@ export function AuthProvider({ children }) {
           setAccessToken(data.session.access_token);
           setUser(fromSupabase(data.user));
           if (data.user) ensureProfile(data.user).catch(() => {});
+          if (data.user) {
+            void recordLog({
+              userId: data.user.id,
+              action: 'register',
+              detail: `Account created for ${cleanEmail}`,
+              severity: 'success',
+              context: { mode: 'supabase' },
+            });
+          }
           return { user: fromSupabase(data.user), needsConfirmation: false };
         }
         // Email confirmation is enabled in the Supabase project.
@@ -166,6 +184,15 @@ export function AuthProvider({ children }) {
     if (mode === 'supabase') {
       const supabase = await getSupabase();
       try {
+        // Log the sign-out while the session token still allows the insert.
+        if (user?.id) {
+          await recordLog({
+            userId: user.id,
+            action: 'logout',
+            detail: 'Signed out',
+            context: { mode: 'supabase' },
+          });
+        }
         await supabase?.auth.signOut();
       } finally {
         setAccessToken(null);
@@ -179,7 +206,7 @@ export function AuthProvider({ children }) {
     } finally {
       setUser(null);
     }
-  }, [mode]);
+  }, [mode, user]);
 
   const requestPasswordReset = useCallback(
     async (email) => {
@@ -204,10 +231,19 @@ export function AuthProvider({ children }) {
       const supabase = await getSupabase();
       const { error } = await supabase.auth.updateUser({ password });
       if (error) throw new Error(error.message);
+      if (user?.id) {
+        void recordLog({
+          userId: user.id,
+          action: 'password_change',
+          detail: 'Password updated from a recovery link',
+          severity: 'success',
+          context: { mode: 'supabase' },
+        });
+      }
       setRecovery(false);
       return true;
     },
-    [mode],
+    [mode, user],
   );
 
   const value = useMemo(

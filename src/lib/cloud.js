@@ -157,20 +157,85 @@ export async function clearHistory(userId) {
   return true;
 }
 
-export async function fetchActivity(userId) {export async function fetchActivity(userId) {
+export async function fetchActivity(userId) {
   const supabase = await client();
+  const { data, error } = await supabase
+    .from('user_activity')
+    .select('id, encryption_count, decryption_count, updated_at')
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (error) throw new Error(describeSupabaseError(error));
+  return data ?? null;
+}
+
+/* ------------------------------------------------------- activity logs -- */
+
+/**
+ * Writes one audit-log row for the signed-in user.
+ * Logging must never break a user action, so failures are reported to the
+ * console instead of thrown. Nothing secret is ever passed in here.
+ */
+export async function recordLog({ userId, action, detail = '', severity = 'info', context = {} }) {
+  if (!userId) return null;
+  const supabase = await getSupabase();
+  if (!supabase) return null;
+  const { data, error } = await supabase
+    .from('activity_logs')
+    .insert({
+      user_id: userId,
+      action: normalizeAction(action),
+      detail: safeDetail(detail),
+      severity: normalizeSeverity(severity),
+      context: safeContext(context),
+    })
+    .select(LOG_COLUMNS)
+    .single();
+  if (error) {
+    console.warn('[cloud] activity log not stored:', error.message);
+    return null;
+  }
+  return data;
+}
+
+export async function fetchLogs(userId, limit = LOG_LIMIT) {
+  const supabase = await client();
+  const { data, error } = await supabase
+    .from('activity_logs')
+    .select(LOG_COLUMNS)
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false })
+    .limit(limit);
+  if (error) throw new Error(describeSupabaseError(error));
+  return data ?? [];
+}
+
+export async function deleteLog(id) {
+  const supabase = await client();
+  const { error } = await supabase.from('activity_logs').delete().eq('id', id);
+  if (error) throw new Error(describeSupabaseError(error));
+  return true;
+}
+
+export async function clearLogs(userId) {
+  const supabase = await client();
+  const { error } = await supabase.from('activity_logs').delete().eq('user_id', userId);
+  if (error) throw new Error(describeSupabaseError(error));
+  return true;
+}
 
 /** One round trip set for the account dashboard. */
 export async function fetchDashboard(userId) {
-  const [profile, activity, history] = await Promise.all([
+  const [profile, activity, history, logs] = await Promise.all([
     fetchProfile(userId).catch(() => null),
     fetchActivity(userId).catch(() => null),
     fetchHistory(userId, HISTORY_LIMIT),
+    fetchLogs(userId, 8).catch(() => []),
   ]);
   return {
     profile,
     activity,
     history,
+    logs,
     algorithms: summarizeAlgorithms(history),
   };
 }
