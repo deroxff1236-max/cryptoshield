@@ -15,10 +15,16 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  LOG_COLUMNS,
   OUTPUT_LIMIT,
   algorithmLabel,
   describeSupabaseError,
+  normalizeAction,
   normalizeOperation,
+  normalizeSeverity,
+  safeContext,
+  safeDetail,
+  safeFileName,
   safeOutput,
   summarizeAlgorithms,
 } from '../src/lib/cloudMeta.js';
@@ -117,6 +123,49 @@ ok(/publishableKey/.test(authServer), 'server exposes only the publishable key')
 ok(/publishableKey/.test(apiServer) || /publicSupabaseConfig/.test(apiServer), '/api/config serves the public config');
 ok(!/service_role/i.test(cloudClientCode), 'client data layer never references service_role in code');
 ok(!/from\('encryption_history'\)[\s\S]{0,200}\bmessage\b/.test(cloudClientCode), 'no message column is written to history');
+
+console.log('\nActivity logs and history details');
+ok(/create table if not exists public\.activity_logs/i.test(schema), 'activity_logs table is defined');
+ok(/add column if not exists details/i.test(schema), 'history rows keep a details column');
+ok(/add column if not exists input_length/i.test(schema), 'history rows keep the input length');
+ok(/add column if not exists output_length/i.test(schema), 'history rows keep the output length');
+ok(/add column if not exists source/i.test(schema), 'history rows keep the source (message or file)');
+ok(/add column if not exists file_name/i.test(schema), 'history rows keep the file name');
+ok(
+  /activity_logs[\s\S]{0,600}enable row level security/i.test(schema),
+  'activity_logs enables row level security',
+);
+for (const policy of ['logs select own', 'logs insert own', 'logs delete own']) {
+  ok(schema.includes(policy), `activity_logs has the "${policy}" policy`);
+}
+ok(
+  /create policy "logs (select|insert|delete) own"[\s\S]{0,200}auth\.uid\(\) = user_id/i.test(schema),
+  'log policies are scoped to the owning user',
+);
+ok(/check \(char_length\(detail\) <= 300\)/.test(schema), 'log details are length limited');
+ok(/revoke all on public\.activity_logs from anon/.test(schema), 'anonymous users cannot read logs');
+ok(
+  !/create table[^;]*activity_logs[^;]*\b(message|plaintext|pass_key|key)\b/i.test(schema),
+  'the log table has no message or key column',
+);
+
+console.log('\nLog metadata helpers');
+equal(normalizeAction('login'), 'login', 'known log actions are kept');
+equal(normalizeAction('DROP TABLE'), 'settings', 'unknown actions fall back to a safe value');
+equal(normalizeSeverity('warning'), 'warning', 'known severities are kept');
+equal(normalizeSeverity('critical'), 'info', 'unknown severities fall back to info');
+equal(safeDetail('line one\nline two'), 'line one line two', 'log details are collapsed to one line');
+equal(safeDetail('x'.repeat(400)).length, 300, 'log details are truncated to the column limit');
+
+const safe = safeContext({ algorithm: 'aes', bytes: 1024.7, password: 'hunter2', key: 'abc', message: 'secret' });
+equal(safe.algorithm, 'aes', 'the algorithm is kept in the log context');
+equal(safe.bytes, 1024, 'numeric context is truncated to an integer');
+ok(!('password' in safe), 'a password is never copied into log context');
+ok(!('key' in safe), 'a key is never copied into log context');
+ok(!('message' in safe), 'a message is never copied into log context');
+equal(safeFileName('report.pdf'), 'report.pdf', 'file names are kept');
+equal(safeFileName('   '), null, 'blank file names are dropped');
+ok(!/plaintext|message,/.test(LOG_COLUMNS), 'history select list asks for no message column');
 
 console.log(`\n${passed} passed, ${failures.length} failed`);
 if (failures.length) {
