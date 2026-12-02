@@ -23,6 +23,7 @@ import Account from './components/Account.jsx';
 import ResetPassword from './components/ResetPassword.jsx';
 import { AuthProvider, useAuth } from './lib/auth.jsx';
 import { recordEncryption, recordLog } from './lib/cloud.js';
+import { algorithmLabel } from './lib/cloudMeta.js';
 import { VIEW_IDS } from './nav.js';
 import './cloud.css';
 import {
