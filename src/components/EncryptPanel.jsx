@@ -9,6 +9,8 @@ import {
   vigenereEncrypt,
 } from '../lib/ciphers.js';
 import { aesEncrypt, generateKeyBase64 } from '../lib/aes.js';
+import { useAuth } from '../lib/auth.jsx';
+import { saveEncryptedMessage } from '../lib/cloud.js';
 
 function buildDownloadText({ algorithm, ciphertext, iv, key, shift, keyword, message }) {
   const lines = [
@@ -29,6 +31,7 @@ function buildDownloadText({ algorithm, ciphertext, iv, key, shift, keyword, mes
 }
 
 export default function EncryptPanel({ onActivity, onSendToDecrypt }) {
+  const { user, isSupabase } = useAuth();
   const [algorithm, setAlgorithm] = useState('caesar');
   const [message, setMessage] = useState('');
   const [shift, setShift] = useState(3);
@@ -37,6 +40,9 @@ export default function EncryptPanel({ onActivity, onSendToDecrypt }) {
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [saveState, setSaveState] = useState('idle');
+  const [saveError, setSaveError] = useState('');
+  const [saveLabel, setSaveLabel] = useState('');
 
   useEffect(() => {
     setResult(null);
@@ -66,6 +72,8 @@ export default function EncryptPanel({ onActivity, onSendToDecrypt }) {
   const handleEncrypt = async (event) => {
     event.preventDefault();
     setError('');
+    setSaveState('idle');
+    setSaveError('');
     setBusy(true);
     try {
       if (message.trim() === '') {
@@ -117,6 +125,26 @@ export default function EncryptPanel({ onActivity, onSendToDecrypt }) {
       setError(err?.message || 'Encryption failed. Check your input and try again.');
     } finally {
       setBusy(false);
+    }
+  };
+
+  // Saves the ciphertext (never the plaintext or the key) to the user's account.
+  const handleSave = async () => {
+    if (!result || !user?.id) return;
+    setSaveState('saving');
+    setSaveError('');
+    try {
+      await saveEncryptedMessage({
+        userId: user.id,
+        algorithm,
+        ciphertext: result.ciphertext,
+        iv: result.iv,
+        label: saveLabel.trim(),
+      });
+      setSaveState('saved');
+    } catch (err) {
+      setSaveState('idle');
+      setSaveError(err?.message || 'Could not save the ciphertext.');
     }
   };
 
@@ -398,6 +426,41 @@ export default function EncryptPanel({ onActivity, onSendToDecrypt }) {
                     </div>
                   ))}
                 </dl>
+
+                {isSupabase && user ? (
+                  <div className="save-row">
+                    <input
+                      className="input"
+                      type="text"
+                      value={saveLabel}
+                      maxLength={60}
+                      placeholder="Label (optional), e.g. Team update"
+                      aria-label="Label for the saved ciphertext"
+                      onChange={(event) => setSaveLabel(event.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn--soft btn--sm"
+                      onClick={handleSave}
+                      disabled={saveState === 'saving' || saveState === 'saved'}
+                    >
+                      <Icon name="shield" size={15} />
+                      {saveState === 'saving' ? 'Saving…' : saveState === 'saved' ? 'Saved' : 'Save ciphertext'}
+                    </button>
+                  </div>
+                ) : (
+                  <p className="hint">
+                    Sign in to keep this ciphertext in your account. Only the ciphertext, algorithm and public
+                    IV are stored — never your message or PASS KEY.
+                  </p>
+                )}
+
+                {saveError && (
+                  <p className="field-error" role="alert">
+                    <Icon name="warn" size={16} />
+                    {saveError}
+                  </p>
+                )}
               </>
             )}
           </section>

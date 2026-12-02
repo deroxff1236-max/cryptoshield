@@ -4,6 +4,7 @@ import { useAuth } from '../lib/auth.jsx';
 import { api } from '../lib/api.js';
 import { KIND_LABELS, formatBytes } from '../lib/filecrypto.js';
 import CloudHistory from './CloudHistory.jsx';
+import SavedMessages from './SavedMessages.jsx';
 import { clearHistory, deleteHistoryEntry, fetchHistory } from '../lib/cloud.js';
 
 const DATE_FORMAT = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' });
@@ -266,6 +267,8 @@ export default function History({ onNavigate }) {
           }
         />
       </section>
+
+      <SavedMessages />
 
       <p className="vault-footnote">
         <Icon name="info" size={16} />

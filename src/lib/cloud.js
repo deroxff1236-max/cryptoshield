@@ -245,3 +245,59 @@ export async function fetchDashboard(userId) {
     algorithms: summarizeAlgorithms(history),
   };
 }
+
+/* ------------------------------------------------ saved encrypted messages -- */
+
+/**
+ * Saves one ciphertext to the signed-in user's encrypted_messages table.
+ *
+ * Stored: the ciphertext, the algorithm label, the public AES-GCM IV and an
+ * optional short caption.
+ * Never stored: the plaintext message, the PASS KEY, the password or any key
+ * material — there is no column for them and none is sent.
+ */
+export async function saveEncryptedMessage({ userId, algorithm, ciphertext, iv = null, label = '' }) {
+  if (!userId) throw new Error('Sign in to save an encrypted message.');
+  const body = safeCiphertext(ciphertext);
+  if (!body) throw new Error('There is no ciphertext to save.');
+  const supabase = await client();
+  const { data, error } = await supabase
+    .from('encrypted_messages')
+    .insert({
+      user_id: userId,
+      algorithm: algorithmLabel(algorithm),
+      ciphertext: body,
+      iv: safeIv(iv),
+      label: safeLabel(label),
+    })
+    .select(MESSAGE_COLUMNS)
+    .single();
+  if (error) throw new Error(describeSupabaseError(error));
+  return data;
+}
+
+export async function fetchEncryptedMessages(userId, limit = MESSAGE_LIMIT) {
+  const supabase = await client();
+  const { data, error } = await supabase
+    .from('encrypted_messages')
+    .select(MESSAGE_COLUMNS)
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false })
+    .limit(limit);
+  if (error) throw new Error(describeSupabaseError(error));
+  return data ?? [];
+}
+
+export async function deleteEncryptedMessage(id) {
+  const supabase = await client();
+  const { error } = await supabase.from('encrypted_messages').delete().eq('id', id);
+  if (error) throw new Error(describeSupabaseError(error));
+  return true;
+}
+
+export async function clearEncryptedMessages(userId) {
+  const supabase = await client();
+  const { error } = await supabase.from('encrypted_messages').delete().eq('user_id', userId);
+  if (error) throw new Error(describeSupabaseError(error));
+  return true;
+}
