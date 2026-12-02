@@ -3,8 +3,9 @@
  *
  * Privacy rules enforced here:
  *  - No plaintext message is ever sent to the database.
- *  - No PASS KEY, password or other secret is ever sent to the database.
- *  - Only algorithm name, operation type, and optional ciphertext are stored.
+ *  - No PASS KEY, password, IV or other secret is ever sent to the database.
+ *  - Only algorithm name, operation type, optional ciphertext, descriptive
+ *    details (lengths, source, file name) and short log summaries are stored.
  *
  * Every query relies on Row Level Security (see supabase/schema.sql) as the real
  * access control; the user id filters are for correctness, not security.
@@ -12,11 +13,22 @@
 import { getSupabase } from './supabase.js';
 import {
   ALGORITHM_LABELS,
+  HISTORY_COLUMNS,
   HISTORY_LIMIT,
+  LOG_COLUMNS,
+  LOG_LIMIT,
   OUTPUT_LIMIT,
   algorithmLabel,
   describeSupabaseError,
+  normalizeAction,
   normalizeOperation,
+  normalizeSeverity,
+  normalizeSource,
+  safeContext,
+  safeDetail,
+  safeFileName,
+  safeKind,
+  safeLength,
   safeOutput,
   summarizeAlgorithms,
 } from './cloudMeta.js';
@@ -24,6 +36,7 @@ import {
 export {
   ALGORITHM_LABELS,
   HISTORY_LIMIT,
+  LOG_LIMIT,
   OUTPUT_LIMIT,
   algorithmLabel,
   describeSupabaseError,
@@ -72,7 +85,18 @@ export async function fetchProfile(userId) {
  * Counter increments go through the bump_user_activity RPC so the client can
  * never write another user's row.
  */
-export async function recordEncryption({ userId, algorithm, operationType, encryptedOutput = null }) {
+export async function recordEncryption({
+  userId,
+  algorithm,
+  operationType,
+  encryptedOutput = null,
+  details = {},
+  inputLength = null,
+  outputLength = null,
+  source = 'message',
+  fileName = null,
+  kind = null,
+}) {
   if (!userId) return null;
   const supabase = await client();
   const operation = normalizeOperation(operationType);
@@ -84,8 +108,14 @@ export async function recordEncryption({ userId, algorithm, operationType, encry
       algorithm: algorithmLabel(algorithm),
       operation_type: operation,
       encrypted_output: safeOutput(encryptedOutput),
+      details: safeContext(details),
+      input_length: safeLength(inputLength),
+      output_length: safeLength(outputLength),
+      source: normalizeSource(source),
+      file_name: safeFileName(fileName),
+      kind: safeKind(kind),
     })
-    .select('id, user_id, algorithm, operation_type, encrypted_output, created_at')
+    .select(HISTORY_COLUMNS)
     .single();
   if (error) throw new Error(describeSupabaseError(error));
 
@@ -105,7 +135,7 @@ export async function fetchHistory(userId, limit = HISTORY_LIMIT) {
   const supabase = await client();
   const { data, error } = await supabase
     .from('encryption_history')
-    .select('id, algorithm, operation_type, encrypted_output, created_at')
+    .select(HISTORY_COLUMNS)
     .eq('user_id', userId)
     .order('created_at', { ascending: false })
     .limit(limit);
@@ -127,16 +157,8 @@ export async function clearHistory(userId) {
   return true;
 }
 
-export async function fetchActivity(userId) {
+export async function fetchActivity(userId) {export async function fetchActivity(userId) {
   const supabase = await client();
-  const { data, error } = await supabase
-    .from('user_activity')
-    .select('id, encryption_count, decryption_count, updated_at')
-    .eq('user_id', userId)
-    .maybeSingle();
-  if (error) throw new Error(describeSupabaseError(error));
-  return data ?? null;
-}
 
 /** One round trip set for the account dashboard. */
 export async function fetchDashboard(userId) {
