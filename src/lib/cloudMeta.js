@@ -7,12 +7,44 @@
 
 export const HISTORY_LIMIT = 50;
 export const OUTPUT_LIMIT = 4000;
+export const LOG_LIMIT = 150;
+export const DETAIL_LIMIT = 300;
+export const FILE_NAME_LIMIT = 200;
+export const KIND_LIMIT = 40;
+export const MAX_LENGTH = 10000000;
+
+export const HISTORY_COLUMNS =
+  'id, user_id, algorithm, operation_type, encrypted_output, details, input_length, output_length, source, file_name, kind, created_at';
+
+export const LOG_COLUMNS = 'id, user_id, action, detail, severity, context, created_at';
 
 export const ALGORITHM_LABELS = {
   caesar: 'Caesar Cipher',
   vigenere: 'Vigenère Cipher',
   aes: 'AES-256-GCM',
 };
+
+/** Human readable labels for the audit log entries written per account. */
+export const LOG_ACTIONS = {
+  register: 'Account created',
+  login: 'Signed in',
+  logout: 'Signed out',
+  encrypt: 'Message encrypted',
+  decrypt: 'Message decrypted',
+  upload: 'File encrypted',
+  download: 'File downloaded',
+  delete: 'Item deleted',
+  feedback: 'Feedback sent',
+  password_reset: 'Password reset requested',
+  password_change: 'Password changed',
+  profile: 'Profile updated',
+  settings: 'Settings updated',
+};
+
+const SEVERITIES = new Set(['info', 'success', 'warning']);
+
+/** Context keys that are safe to keep: descriptions only, never secrets. */
+const CONTEXT_KEYS = ['mode', 'algorithm', 'kind', 'fileName', 'bytes', 'tab', 'reason'];
 
 /** Maps any internal operation wording onto the stored vocabulary. */
 export function normalizeOperation(value) {
@@ -33,6 +65,69 @@ export function safeOutput(value) {
   const trimmed = value.trim();
   if (!trimmed) return null;
   return trimmed.slice(0, OUTPUT_LIMIT);
+}
+
+export function normalizeAction(value) {
+  const raw = String(value || '').toLowerCase();
+  return Object.hasOwn(LOG_ACTIONS, raw) ? raw : 'settings';
+}
+
+export function normalizeSeverity(value) {
+  const raw = String(value || 'info').toLowerCase();
+  return SEVERITIES.has(raw) ? raw : 'info';
+}
+
+/** One-line, bounded log message. Callers must not pass plaintext or keys. */
+export function safeDetail(value) {
+  return String(value ?? '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+    .slice(0, DETAIL_LIMIT);
+}
+
+/** Keeps a small, whitelisted set of descriptive fields for an operation. */
+export function safeContext(input) {
+  if (!input || typeof input !== 'object') return {};
+  const out = {};
+  for (const key of CONTEXT_KEYS) {
+    const value = input[key];
+    if (value === null || value === undefined) continue;
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      out[key] = Math.min(Math.max(Math.trunc(value), 0), MAX_LENGTH);
+    } else if (typeof value === 'string') {
+      const text = safeDetail(value).slice(0, 120);
+      if (text) out[key] = text;
+    }
+  }
+  return out;
+}
+
+export function safeLength(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number) || number < 0) return null;
+  return Math.min(Math.trunc(number), MAX_LENGTH);
+}
+
+export function safeFileName(value) {
+  if (typeof value !== 'string') return null;
+  const name = value.replace(/[\r\n\t]+/g, ' ').trim().slice(0, FILE_NAME_LIMIT);
+  return name || null;
+}
+
+export function safeKind(value) {
+  if (typeof value !== 'string') return null;
+  const kind = value.trim().slice(0, KIND_LIMIT);
+  return kind || null;
+}
+
+/** 'message' or 'file' — the two places an operation can start from. */
+export function normalizeSource(value) {
+  return String(value || '').toLowerCase() === 'file' ? 'file' : 'message';
+}
+
+export function describeSource(value) {
+  return normalizeSource(value) === 'file' ? 'File' : 'Message';
 }
 
 export function describeSupabaseError(error) {

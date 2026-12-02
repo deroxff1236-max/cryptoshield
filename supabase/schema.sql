@@ -161,3 +161,126 @@ $$;
 revoke all on function public.bump_user_activity(integer, integer) from public;
 revoke all on function public.bump_user_activity(integer, integer) from anon;
 grant execute on function public.bump_user_activity(integer, integer) to authenticated;
+
+-- ============================================================================
+-- Revision 2 — richer history details and per-user activity logs
+--
+-- Still no plaintext, no PASS KEY and no password is ever stored: the extra
+-- columns describe an operation (lengths, source, file name) and the log table
+-- only keeps a short human readable summary written by the signed-in user.
+-- ============================================================================
+
+alter table public.profiles
+  add column if not exists full_name text not null default '',
+  add column if not exists last_seen_at timestamptz;
+
+alter table public.encryption_history
+  add column if not exists details jsonb not null default '{}'::jsonb,
+  add column if not exists input_length integer,
+  add column if not exists output_length integer,
+  add column if not exists source text not null default 'message',
+  add column if not exists file_name text,
+  add column if not exists kind text;
+
+alter table public.encryption_history
+  drop constraint if exists encryption_history_details_object;
+alter table public.encryption_history
+  add constraint encryption_history_details_object
+  check (jsonb_typeof(details) = 'object' and pg_column_size(details) <= 2048);
+
+alter table public.encryption_history
+  drop constraint if exists encryption_history_details_size;
+alter table public.encryption_history
+  add constraint encryption_history_details_size
+  check (details::text not similar to '%(pass|key|iv|plaintext)%');
+
+alter table public.encryption_history
+  drop constraint if exists encryption_history_source;
+alter table public.encryption_history
+  add constraint encryption_history_source
+  check (source in ('message', 'file'));
+
+alter table public.encryption_history
+  drop constraint if exists encryption_history_lengths;
+alter table public.encryption_history
+  add constraint encryption_history_lengths
+  check (
+    (input_length is null or (input_length >= 0 and input_length <= 10000000))
+    and (output_length is null or (output_length >= 0 and output_length <= 10000000))
+  );
+
+alter table public.encryption_history
+  drop constraint if exists encryption_history_file_name;
+alter table public.encryption_history
+  add constraint encryption_history_file_name
+  check (file_name is null or char_length(file_name) <= 200);
+
+alter table public.encryption_history
+  drop constraint if exists encryption_history_kind;
+alter table public.encryption_history
+  add constraint encryption_history_kind
+  check (kind is null or char_length(kind) <= 40);
+
+-- ------------------------------------------------------------ activity_logs --
+create table if not exists public.activity_logs (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  action text not null default 'settings' check (char_length(action) between 1 and 40),
+  detail text not null default '' check (char_length(detail) <= 300),
+  severity text not null default 'info' check (severity in ('info', 'success', 'warning')),
+  context jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+alter table public.activity_logs
+  add column if not exists context jsonb not null default '{}'::jsonb;
+
+alter table public.activity_logs
+  drop constraint if exists activity_logs_context_object;
+alter table public.activity_logs
+  add constraint activity_logs_context_object
+  check (jsonb_typeof(context) = 'object' and pg_column_size(context) <= 1024);
+
+create index if not exists activity_logs_user_created_idx
+  on public.activity_logs (user_id, created_at desc);
+
+create index if not exists activity_logs_user_action_idx
+  on public.activity_logs (user_id, action);
+
+alter table public.activity_logs enable row level security;
+
+drop policy if exists "logs select own" on public.activity_logs;
+create policy "logs select own" on public.activity_logs
+  for select to authenticated using (auth.uid() = user_id);
+
+drop policy if exists "logs insert own" on public.activity_logs;
+create policy "logs insert own" on public.activity_logs
+  for insert to authenticated with check (auth.uid() = user_id);
+
+drop policy if exists "logs delete own" on public.activity_logs;
+create policy "logs delete own" on public.activity_logs
+  for delete to authenticated using (auth.uid() = user_id);
+
+grant select, insert, delete on public.activity_logs to authenticated;
+revoke all on public.activity_logs from anon;
+
+-- --------------------------------------------- last seen / profile touch-up --
+create or replace function public.touch_profile()
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'not authenticated';
+  end if;
+  update public.profiles
+    set last_seen_at = now()
+    where id = auth.uid();
+end;
+$$;
+
+revoke all on function public.touch_profile() from public;
+revoke all on function public.touch_profile() from anon;
+grant execute on function public.touch_profile() to authenticated;
